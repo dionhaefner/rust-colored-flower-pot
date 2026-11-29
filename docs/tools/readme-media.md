@@ -1,13 +1,15 @@
-# Reproduce the README and feature screenshots
+# Reproduce the feature previews
 
-The README walkthrough uses a full 10 m Sentinel-2 scene around Venice. It
-captures wheel zooms centered on the pointer, short drag gestures, and the
-switch from RGB to an NDVI expression. Playback timing is edited. The feature
-images come from the runnable native demos, the Leaflet SDK example, the
-rendered-publication example, and the native metrics endpoint.
+The [feature demos](../tutorials/native-demos.md) use self-contained SVGs.
+The capture script builds them from the worked demos, embedding the original
+map renders and browser capture where needed. It draws the mosaic ownership
+map from the returned pixel-source arrays and records actual cache counters.
+The README capture uses a full 10 m Sentinel-2 scene. The optional animation
+uses edited playback timing.
 
-Use a current RCFP wheel and matching native bundle with Pillow and Playwright.
-The capture runs on Linux with Chromium. From the repository root:
+Use a current RCFP wheel, matching native bundle, and the documentation test
+dependencies in `docs/requirements-test.txt`. The capture runs on Linux with
+Chromium. From the repository root:
 
 ```sh
 python -m playwright install chromium

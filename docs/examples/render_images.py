@@ -27,7 +27,7 @@ def render(database, output):
             {
                 "v1": "nir",
                 "v2": "red",
-                "expression": "(v1 - v2) / (v1 + v2)",
+                "expression": "(1.0*v1 - 1.0*v2) / (1.0*v1 + 1.0*v2)",
                 "stretch_range": [-1, 1],
                 "colormap": "viridis",
             },

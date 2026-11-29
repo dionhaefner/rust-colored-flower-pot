@@ -61,8 +61,13 @@ See [logical datasets](layers.md) for registration, defaults and rollback.
 The [advanced layer API](advanced-layers.md) remains available for explicit
 overlap, category palettes and arbitrary grids.
 
+## Python compute callbacks
+
 `ComputeApplication` registers trusted Python scalar models over explicitly
 selected native observations and shares raster workers and native image rendering.
-`ComputeContext` describes the supplied arrays and dependency revisions. See
+Call `register()` to bind the callback, inputs, model version, and preview grid.
+Call `request()` to use the host's HTTP routes and receive the same five-part
+response as `NativeApplication.request()`. `ComputeContext` describes the
+supplied arrays and dependency revisions. See
 [Python compute layers](../how-to/python-compute.md) for registration, binary
 array ownership, parameter schemas, caching and host lifecycle contracts.

@@ -8,10 +8,13 @@ import json
 import os
 import runpy
 import shutil
+import subprocess
 import sys
+from contextlib import ExitStack
 from pathlib import Path
 from urllib.parse import urlencode
 
+from feature_figures import build_figures
 from PIL import Image
 from playwright.sync_api import expect, sync_playwright
 
@@ -144,11 +147,15 @@ def feature_screenshots(page, service, assets, examples):
     for name in ("ndvi", "stac", "mosaic", "model"):
         shutil.copyfile(examples / f"{name}.png", assets / f"{name}.png")
 
-    page.set_viewport_size({"width": 880, "height": 570})
+    page.set_viewport_size({"width": 620, "height": 430})
     page.goto(service + "/explore/examples/leaflet.html")
     page.get_by_label("Dataset").select_option(label="lagoon / red")
-    expect(page.locator(".leaflet-tile-loaded").first).to_be_visible()
-    page.screenshot(path=assets / "leaflet.png")
+    settled(page)
+    page.wait_for_function(
+        """() => [...document.querySelectorAll('.leaflet-tile')].every(tile =>
+            tile.classList.contains('leaflet-tile-loaded') && getComputedStyle(tile).opacity === '1')"""
+    )
+    page.screenshot(path=assets / "leaflet.png", full_page=True)
 
     publication = service + "/published.html"
     page.route(
@@ -182,9 +189,6 @@ def feature_screenshots(page, service, assets, examples):
 
 
 def main():
-    from contextlib import ExitStack
-    import subprocess
-
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--binary", type=Path, required=True, help="Native bundle executable"
@@ -192,7 +196,10 @@ def main():
     parser.add_argument("--work", type=Path, required=True)
     parser.add_argument("--assets", type=Path, required=True)
     parser.add_argument(
-        "--features", type=Path, required=True, help="Feature screenshot directory"
+        "--features",
+        type=Path,
+        required=True,
+        help="Feature figure and screenshot directory",
     )
     parser.add_argument(
         "--sources", type=Path, help="Use previously downloaded demo rasters"
@@ -208,6 +215,16 @@ def main():
     examples = work / "features"
     subprocess.run(
         [sys.executable, str(ROOT / "tests/native_demos.py"), "--out", str(examples)],
+        check=True,
+    )
+    renders = work / "renders"
+    subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "docs/examples/render_images.py"),
+            str(examples / "demo-data/map.sqlite"),
+            str(renders),
+        ],
         check=True,
     )
 
@@ -270,6 +287,7 @@ def main():
             walkthrough(page, viewer, args.assets, work)
             feature_screenshots(page, services[1], args.features, examples)
             browser.close()
+    build_figures(examples, renders, args.features)
 
     assert not errors, errors
     assert not external, external

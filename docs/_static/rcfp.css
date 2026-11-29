@@ -9,6 +9,27 @@ article img {
 article pre {
   overflow-x: auto;
 }
+#feature-demos > section {
+  border-top: 1px solid var(--color-background-border);
+  margin-block: 1.5rem;
+  padding-top: 1.25rem;
+}
+#feature-demos > section > h2 {
+  margin-top: 0;
+}
+#feature-demos > section > p img {
+  display: block;
+  width: 100%;
+}
+#feature-demos details {
+  margin-block: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-background-border);
+}
+#feature-demos summary {
+  cursor: pointer;
+  font-weight: 600;
+}
 .sidebar-logo {
   width: 76px;
   height: auto;

@@ -84,6 +84,11 @@ The same specification is accepted by `LayerApplication.render(name, spec)`,
 The CLI file is optional request input. The service's configuration and default
 render are stored in the database.
 
+For indexed mosaics, `LayerApplication.plan(name, spec)` reports candidate
+observations and estimated reads before opening the rasters. With
+`provenance=True`, `LayerApplication.samples()` also returns the contributor
+list and an ownership grid for each output channel.
+
 ```python
 spec = {
     "bindings": {

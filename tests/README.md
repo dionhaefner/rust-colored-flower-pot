@@ -43,7 +43,7 @@ python tests/native_demos.py --out build/native-demos
 
 These verify command help, both profile identities, OpenSSL import coexistence,
 the ready-to-serve sample's independent reference pixels, and the Python snippets
-in the [native feature tutorial](../docs/tutorials/native-demos.md). The browser
+in the [native feature examples](../docs/tutorials/native-demos.md). The browser
 SDK examples and server operations are covered by the browser/diagnostic runners.
 
 Keep assertions, required case manifests, fixture provenance, and pinned oracle

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 355" role="img" aria-labelledby="title description">
+  <title id="title">GET /__terracotta/metrics after two identical preview requests</title>
+  <desc id="description">Actual JSON excerpts show cumulative counters. Submitted stays at one raster job while render_cache.hits rises from zero to one on the repeat.</desc>
+  <style>
+    text { fill: #173631; font: 20px system-ui, sans-serif; }
+    .heading { font-size: 25px; font-weight: 700; }
+    .emphasis { fill: #115c55; font-weight: 700; }
+    .muted { fill: #47615e; font-size: 17px; }
+    .code { font: 17px ui-monospace, monospace; }
+    .json { font: 16px ui-monospace, monospace; }
+    .rule { stroke: #c8d9d5; stroke-width: 1.5; }
+    .connector { fill: none; stroke: #2c7269; stroke-width: 2.5; }
+    .panel { fill: #fff; stroke: #d1dfdc; stroke-width: 1.5; }
+    .map { fill: #e8efec; }
+    .accent { fill: #e2f1ed; }
+    .warning { fill: #fff0e4; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M1 1l8 4-8 4" fill="none" stroke="#2c7269" stroke-width="1.7"/>
+    </marker>
+  </defs>
+  <rect width="800" height="355" rx="20" fill="#f2f7f5"/>
+  <rect x="24" y="20" width="752" height="64" rx="12" class="accent"/>
+  <text x="44" y="50" class="code" text-anchor="start">GET /__terracotta/metrics</text>
+  <text x="44" y="73" class="muted" text-anchor="start">JSON excerpts from two identical requests with caching enabled</text>
+  <rect x="24" y="104" width="356" height="225" rx="12" class="panel"/>
+  <rect x="420" y="104" width="356" height="225" rx="12" class="panel"/>
+  <text x="44" y="142" class="heading" text-anchor="start">After the first request</text>
+  <text x="440" y="142" class="heading" text-anchor="start">After the identical repeat</text>
+  <text x="44" y="171" class="json" xml:space="preserve">{</text>
+  <text x="44" y="191" class="json" xml:space="preserve">  &quot;submitted&quot;: 1,</text>
+  <text x="44" y="211" class="json" xml:space="preserve">  &quot;render_cache&quot;: {</text>
+  <text x="44" y="231" class="json" xml:space="preserve">    &quot;hits&quot;: 0</text>
+  <text x="44" y="251" class="json" xml:space="preserve">  }</text>
+  <text x="44" y="271" class="json" xml:space="preserve">}</text>
+  <text x="440" y="171" class="json" xml:space="preserve">{</text>
+  <text x="440" y="191" class="json" xml:space="preserve">  &quot;submitted&quot;: 1,</text>
+  <text x="440" y="211" class="json" xml:space="preserve">  &quot;render_cache&quot;: {</text>
+  <text x="440" y="231" class="json" xml:space="preserve">    &quot;hits&quot;: 1</text>
+  <text x="440" y="251" class="json" xml:space="preserve">  }</text>
+  <text x="440" y="271" class="json" xml:space="preserve">}</text>
+  <text x="44" y="307" class="emphasis" text-anchor="start">One raster job submitted</text>
+  <text x="440" y="307" class="emphasis" text-anchor="start">Cache hit. No new raster job.</text>
+</svg>

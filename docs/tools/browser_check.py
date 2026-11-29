@@ -78,6 +78,27 @@ def main():
                 assert page.locator("article img").evaluate_all(
                     "imgs => imgs.every(i => i.complete && i.naturalWidth > 0 && i.alt.length > 0)"
                 )
+                if route == "tutorials/native-demos.html":
+                    features = page.locator("#feature-demos > section")
+                    assert features.count() == 8
+                    assert features.evaluate_all(
+                        """sections => sections.every(section =>
+                            section.querySelector(':scope > p > img[src$=".svg"]') &&
+                            section.querySelector('details:not([open]) > summary'))"""
+                    )
+                    demo = page.locator("details").filter(
+                        has_text="Worked demo with a single STAC Item"
+                    )
+                    code = demo.locator("pre").first
+                    assert code.is_hidden()
+                    demo.locator("summary").click()
+                    assert (
+                        code.is_visible()
+                        and "rcfp.NativeApplication" in code.inner_text()
+                    )
+                    demo.locator("summary").click()
+                    assert code.is_hidden()
+                    checks.append("feature_images_and_collapsible_demo")
             page.goto(
                 origin + "/how-to/upgrade-terracotta.html", wait_until="networkidle"
             )

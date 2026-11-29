@@ -9,7 +9,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from PIL import Image
+import numpy as np
+from PIL import Image, ImageChops
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -33,11 +34,34 @@ def main():
     )
     for code in blocks:
         subprocess.run([sys.executable, "-c", code], cwd=out, check=True, timeout=60)
-    outputs = ["ndvi.png", "stac.png", "mosaic.png", "model.png", "published.png"]
+    outputs = [
+        "ndvi.png",
+        "stac.png",
+        "mosaic.png",
+        "model.png",
+        "model-lower-gain.png",
+        "published.png",
+    ]
     for name in outputs:
         with Image.open(out / name) as image:
             assert image.size == (256, 256), name
             assert image.convert("RGBA").getchannel("A").getextrema()[1] > 0, name
+    with np.load(out / "mosaic-provenance.npz", allow_pickle=False) as provenance:
+        owners = provenance["owners"]
+        overlap = provenance["overlap"]
+        assert set(np.unique(owners)) == {-1, 0, 1}
+        assert overlap.any() and (owners[overlap] == 0).all()
+    with (
+        Image.open(out / "model.png") as default_gain,
+        Image.open(out / "model-lower-gain.png") as lower_gain,
+    ):
+        assert (
+            default_gain.convert("RGBA").getchannel("A").tobytes()
+            == lower_gain.convert("RGBA").getchannel("A").tobytes()
+        )
+        assert ImageChops.difference(
+            default_gain.convert("RGB"), lower_gain.convert("RGB")
+        ).getbbox()
     report = {"passed": True, "examples": len(blocks), "outputs": outputs}
     (out / "report.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2))

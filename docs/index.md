@@ -7,7 +7,7 @@ raster files stay where you put them.
 
 - [Create your first raster map](tutorials/first-map.md) with the bundled imagery.
 - <a href="explore/index.html">Open the explorer</a> and connect to an RCFP or Terracotta server.
-- <a href="demo/index.html">Browse the live demo</a> for Sentinel-2 imagery and terrain.
+- [Browse the feature demos](tutorials/native-demos.md) for rendering, catalogs, and integration.
 - [Upgrade from Terracotta](how-to/upgrade-terracotta.md) with a migration and rollback plan.
 - [Read why RCFP was built](explanation/why-rcfp.md) for deployment and performance tradeoffs.
 

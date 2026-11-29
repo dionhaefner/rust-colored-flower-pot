@@ -11,9 +11,10 @@ python docs/examples/render_images.py catalog.sqlite images
 
 Open `images/rgb.png`. It assigns red, green, and blue datasets to the RGB
 channels, each stretched from 0 to 3000. Open `images/gamma.png` to compare the
-same image after gamma correction. Open `images/ndvi.png` for the expression
-`(v1 - v2) / (v1 + v2)` with `v1=nir`, `v2=red`, a fixed −1 to 1 range,
-and the viridis palette.
+same image after gamma correction. Open `images/ndvi.png` for NDVI with
+`v1=nir`, `v2=red`, a fixed −1 to 1 range, and the viridis palette. The expression
+promotes both bands to floating point before subtracting, so NDVI can be negative
+even when the source pixels are unsigned integers.
 
 ```{image} ../_static/rgb.png
 :alt: RGB Sentinel-2 preview of the Venice lagoon using red, green, and blue bands.
