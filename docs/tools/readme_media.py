@@ -127,7 +127,7 @@ def walkthrough(page, viewer, assets, work):
     drag([(727, 420), (740, 424), (761, 428), (794, 433), (809, 437)])
 
     page.get_by_label("Display mode").select_option("compute")
-    page.get_by_role("button", name="Insert NDVI").click()
+    page.get_by_role("button", name="Use NDVI").click()
     capture(420)
     page.get_by_role("button", name="Apply expression").click()
     page.get_by_role("tab", name="Style").click()

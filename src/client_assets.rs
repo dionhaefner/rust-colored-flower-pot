@@ -9,6 +9,7 @@ pub fn asset(path: &str) -> Option<(&'static [u8], &'static str)> {
             include_bytes!("assets/client/natural-earth-land.geojson"),
             "application/geo+json",
         )),
+        "/swagger.json" => Some((include_bytes!("assets/swagger.json"), "application/json")),
         "/examples/leaflet.html" => Some((
             include_bytes!("assets/client/examples/leaflet.html"),
             "text/html; charset=utf-8",

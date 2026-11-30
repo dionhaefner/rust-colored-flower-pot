@@ -53,6 +53,7 @@ def export(
     ):
         shutil.copy2(client / name, out / name)
     shutil.copy2(client / "templates/index.html", out / "index.html")
+    shutil.copy2(client.parent / "swagger.json", out / "swagger.json")
     for path in [out / "index.html", *out.glob("examples/*.html")]:
         text = (
             path.read_text()

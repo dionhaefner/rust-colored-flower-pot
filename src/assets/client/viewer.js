@@ -18,10 +18,11 @@ const hosted = !document.body.dataset.service;
 const demo = document.body.dataset.demo === "true";
 const pageUrl = new URL(location.href);
 let client, serverUrl, canShare;
-const map = L.map("map", { zoomControl: false, zoomSnap: 0.25 }).setView(
-  [0, 0],
-  2,
-);
+const map = L.map("map", {
+  zoomControl: false,
+  zoomSnap: 0.25,
+  fadeAnimation: false,
+}).setView([0, 0], 2);
 L.control.zoom({ position: "topright" }).addTo(map);
 L.control.scale({ imperial: false }).addTo(map);
 const rendering = new LatestRequest(),
@@ -30,6 +31,7 @@ const rendering = new LatestRequest(),
   channelRequest = new LatestRequest();
 const mobile = matchMedia("(max-width: 700px)");
 const channelKeys = ["r", "g", "b"];
+const expressionKeys = ["v1", "v2", "v3", "v4", "v5"];
 let discovery,
   selected,
   metadata,
@@ -225,15 +227,66 @@ $("more-layers").onclick = () => {
   shown += 30;
   listLayers();
 };
-function selectDemoScene(scene) {
-  const choices = layers().filter((layer) => layer.keys[0] === scene);
-  const red = choices.find((layer) => layer.keys.at(-1) === "red");
-  const rgb = ["red", "green", "blue"].every((band) =>
+function demoSceneLayers(scene) {
+  return layers().filter((layer) => layer.keys[0] === scene);
+}
+function demoScenePrimary(choices) {
+  return choices.find((layer) => layer.keys.at(-1) === "red") || choices[0];
+}
+function demoSceneHasRgb(choices) {
+  return ["red", "green", "blue"].every((band) =>
     choices.some((layer) => layer.keys.at(-1) === band),
   );
+}
+function demoScenePalette(layer) {
+  return layer.keys.at(-1) === "elevation" ? "terrain" : "";
+}
+const scenePreview = $("scene-preview");
+scenePreview.onload = () => (scenePreview.hidden = false);
+scenePreview.onerror = () => (scenePreview.hidden = true);
+function updateScenePreview(scene) {
+  const choices = demoSceneLayers(scene);
+  const layer = demoScenePrimary(choices);
+  const colormap = demoScenePalette(layer);
+  const stretch = ["p2", "p98"];
+  const tile_size = [96, 96];
+  const url = client.previewUrl(
+    demoSceneHasRgb(choices)
+      ? {
+          mode: "rgb",
+          keys: layer.keys.slice(0, -1),
+          params: {
+            tile_size,
+            r: "red",
+            g: "green",
+            b: "blue",
+            r_range: stretch,
+            g_range: stretch,
+            b_range: stretch,
+          },
+        }
+      : {
+          mode: "singleband",
+          keys: layer.keys,
+          params: {
+            tile_size,
+            stretch_range: stretch,
+            ...(colormap ? { colormap } : {}),
+          },
+        },
+  );
+  if (scenePreview.src === url) return;
+  scenePreview.hidden = true;
+  scenePreview.src = url;
+}
+function selectDemoScene(scene) {
+  const choices = demoSceneLayers(scene);
+  const layer = demoScenePrimary(choices);
   $("layer-search").value = "";
-  $("colormap").value = choices[0].keys.at(-1) === "elevation" ? "terrain" : "";
-  return choose(red || choices[0], { mode: rgb ? "rgb" : "singleband" });
+  $("colormap").value = demoScenePalette(layer);
+  return choose(layer, {
+    mode: demoSceneHasRgb(choices) ? "rgb" : "singleband",
+  });
 }
 $("demo-scene").onchange = () => selectDemoScene($("demo-scene").value);
 function bandChoices() {
@@ -248,17 +301,37 @@ function bandChoices() {
 }
 function bands() {
   const choices = bandChoices();
-  const defaults = { r: "red", g: "green", b: "blue", v1: "nir", v2: "red" };
+  const defaults = { r: "red", g: "green", b: "blue" };
   for (const name of Object.keys(defaults))
     options(
       $(name),
       choices,
       choices.includes($(name).value) ? $(name).value : defaults[name],
     );
+  for (const key of expressionKeys) {
+    const field = $(key);
+    const available = key === "v1" ? choices : ["", ...choices];
+    const defaultBand = { v1: "nir", v2: "red" }[key] || "";
+    const current = field.selectedIndex >= 0 ? field.value : defaultBand;
+    options(
+      field,
+      available,
+      available.includes(current) ? current : defaultBand,
+    );
+    if (key !== "v1") field.options[0].textContent = "Unused";
+  }
+  if (
+    appliedExpression &&
+    expressionKeys.some(
+      (key) =>
+        appliedExpression[key] && !choices.includes(appliedExpression[key]),
+    )
+  )
+    appliedExpression = undefined;
   $("ndvi").hidden = !(choices.includes("red") && choices.includes("nir"));
   $("mode").querySelector('[value="rgb"]').disabled = choices.length < 2;
-  $("mode").querySelector('[value="compute"]').disabled = choices.length < 2;
-  if (choices.length < 2) $("mode").value = "singleband";
+  if (choices.length < 2 && $("mode").value === "rgb")
+    $("mode").value = "singleband";
   const candidates = discovery.keys
     .slice(0, -1)
     .filter(
@@ -397,8 +470,50 @@ function metadataKeys(render) {
     ? render.keys
     : [
         ...render.keys,
-        render.mode === "rgb" ? render.params.r : render.params.v1,
+        render.mode === "rgb"
+          ? render.params.r
+          : render.params[expressionKeys.find((key) => render.params[key])],
       ];
+}
+async function loadPalettes() {
+  const bundled = new URL("./swagger.json", import.meta.url);
+  const sources =
+    new URL(client.baseUrl).origin === location.origin
+      ? [client.url(["swagger.json"]), bundled]
+      : [bundled];
+  for (const url of sources) {
+    try {
+      const spec = await client.request(url);
+      const declared = spec.paths["/colormap"].get.parameters.find(
+        ({ name }) => name === "colormap",
+      ).schema.enum;
+      if (!Array.isArray(declared)) continue;
+      const names = declared.filter((name) => typeof name === "string" && name);
+      if (!names.length) continue;
+      const select = $("colormap");
+      if (select.value && !names.includes(select.value))
+        names.push(select.value);
+      options(select, ["", ...names], select.value);
+      select.options[0].textContent = "Grayscale";
+      for (const option of [...select.options].slice(1)) {
+        option.textContent = option.value
+          .replace(/_r$/, " (reversed)")
+          .replaceAll("_", " ")
+          .replace(/^./, (letter) => letter.toUpperCase());
+      }
+      return;
+    } catch {
+      // The bundled palette list also works with an older remote service.
+    }
+  }
+}
+function paletteSwatches(colormap) {
+  return colormap.map(({ rgba: [r, g, b, a] }) => {
+    const cell = document.createElement("span");
+    cell.className = "swatch";
+    cell.style.background = `rgba(${r},${g},${b},${a / 255})`;
+    return cell;
+  });
 }
 function showLegend(result, render) {
   $("legend").replaceChildren();
@@ -410,14 +525,7 @@ function showLegend(result, render) {
     render.mode === "compute" ? "Expression value" : "Raster value";
   const bar = document.createElement("div");
   bar.className = "legend-bar";
-  bar.append(
-    ...result.colormap.map(({ rgba }) => {
-      const cell = document.createElement("span");
-      cell.className = "swatch";
-      cell.style.background = `rgba(${rgba[0]},${rgba[1]},${rgba[2]},${rgba[3] / 255})`;
-      return cell;
-    }),
-  );
+  bar.append(...paletteSwatches(result.colormap));
   const labels = document.createElement("div");
   labels.className = "legend-labels";
   for (const value of render.params.stretch_range) {
@@ -427,9 +535,9 @@ function showLegend(result, render) {
   }
   $("legend").append(title, bar, labels);
 }
-function fit() {
-  if (!metadata?.bounds) return;
-  const [west, south, east, north] = metadata.bounds;
+function fit(meta = metadata) {
+  if (!meta?.bounds) return;
+  const [west, south, east, north] = meta.bounds;
   map.fitBounds(
     [
       [south, west],
@@ -443,6 +551,10 @@ function fit() {
     },
   );
 }
+function discardPendingTiles() {
+  pendingTiles?.remove();
+  pendingTiles = undefined;
+}
 async function apply({ fitView = false, restored } = {}) {
   if (
     !selected ||
@@ -455,6 +567,7 @@ async function apply({ fitView = false, restored } = {}) {
   clearTimeout(timer);
   clearInspection();
   const version = ++generation;
+  discardPendingTiles();
   status("Updating map…", { loading: true });
   $("workspace").setAttribute("aria-busy", "true");
   try {
@@ -476,25 +589,17 @@ async function apply({ fitView = false, restored } = {}) {
       return { meta, legend };
     });
     if (version !== generation) return;
-    if (JSON.stringify(keys) === selected.id) layerMetadata = result.meta;
-    summary(result.meta);
-    updateAttribution(result.meta.metadata?.attribution);
-    showLegend(result.legend, render);
-    active = render;
-    const title =
-      render.mode === "singleband"
-        ? ""
-        : `${render.keys.join(" / ")} / ${render.mode === "rgb" ? "RGB" : "Expression"}`;
-    $("header-layer").textContent = title;
-    $("image-url").href = client.previewUrl(render);
-    $("image-url").hidden = false;
-    if (pendingTiles) {
-      map.removeLayer(pendingTiles);
-      pendingTiles = undefined;
+    if (result.legend.colormap.length) {
+      $("palette-preview").replaceChildren(
+        ...paletteSwatches(result.legend.colormap),
+      );
+      $("palette-preview").hidden = false;
     }
     const next = leafletLayer(L, client, render);
-    next.setOpacity(Number($("opacity").value) / 100);
+    next.setOpacity(0);
     let failed = false;
+    let loaded = false;
+    next.once("tileload", () => (loaded = true));
     next.on("tileerror", ({ error }) => {
       if (version === generation) {
         failed = true;
@@ -506,20 +611,38 @@ async function apply({ fitView = false, restored } = {}) {
         );
       }
     });
-    next.on("load", () => {
-      if (version !== generation) return;
-      if (tiles && tiles !== next) map.removeLayer(tiles);
+    const commit = () => {
+      if (version !== generation || pendingTiles !== next) return;
+      $("workspace").setAttribute("aria-busy", "false");
+      if (failed && !loaded) {
+        discardPendingTiles();
+        return;
+      }
+      tiles?.remove();
       tiles = next;
       pendingTiles = undefined;
-      $("workspace").setAttribute("aria-busy", "false");
+      opacity();
+      if (JSON.stringify(keys) === selected.id) layerMetadata = result.meta;
+      summary(result.meta);
+      updateAttribution(result.meta.metadata?.attribution);
+      showLegend(result.legend, render);
+      active = render;
+      $("header-layer").textContent =
+        render.mode === "singleband"
+          ? ""
+          : `${render.keys.join(" / ")} / ${render.mode === "rgb" ? "RGB" : "Expression"}`;
+      $("image-url").href = client.previewUrl(render);
+      $("image-url").hidden = false;
       if (!failed) {
         $("status").textContent = selected.title;
         $("notice").hidden = true;
       }
-    });
+    };
     pendingTiles = next;
-    if (fitView) fit();
+    next.once("load", commit);
+    if (fitView) fit(result.meta);
     next.addTo(map);
+    if (!next.isLoading()) commit();
   } catch (error) {
     fail(error);
   }
@@ -569,6 +692,7 @@ async function choose(
   generation++;
   rendering.cancel();
   channelRequest.cancel();
+  discardPendingTiles();
   loadingChannels = false;
   $("auto-contrast").disabled = false;
   clearInspection();
@@ -577,10 +701,13 @@ async function choose(
     $("mode").value = mode;
     $("expression").value = "";
     appliedExpression = undefined;
+    for (const key of expressionKeys) $(key).selectedIndex = -1;
+    $("expression-more-bands").open = false;
   }
   $("header-layer").textContent = "";
   listLayers();
   if (nativeIds) return applyNative();
+  if (demo) updateScenePreview(layer.keys[0]);
   loadingSelection = true;
   $("render-form").inert = true;
   $("layer-controls").inert = true;
@@ -600,7 +727,10 @@ async function choose(
     $("render-form").inert = false;
     $("layer-controls").inert = false;
     if ($("mode").value === "rgb") await updateRgb({ fitView });
-    else await apply({ fitView });
+    else if ($("mode").value === "compute" && !appliedExpression) {
+      $("notice").hidden = true;
+      $("workspace").setAttribute("aria-busy", "false");
+    } else await apply({ fitView });
   } catch (error) {
     if (selected === layer) {
       loadingSelection = false;
@@ -651,6 +781,9 @@ for (const key of ["single", "r", "g", "b"]) {
 }
 $("mode").onchange = async () => {
   clearTimeout(timer);
+  generation++;
+  rendering.cancel();
+  discardPendingTiles();
   channelRequest.cancel();
   loadingChannels = false;
   $("render-form").inert = false;
@@ -659,6 +792,10 @@ $("mode").onchange = async () => {
   if ($("mode").value === "rgb") return updateRgb();
   if ($("mode").value === "compute") {
     setRange("single", [-1, 1]);
+    if (!appliedExpression) {
+      $("notice").hidden = true;
+      $("workspace").setAttribute("aria-busy", "false");
+    }
   } else {
     setRange("single", autoRange(layerMetadata), layerMetadata?.range);
   }
@@ -672,7 +809,14 @@ $("expression-controls").onsubmit = (event) => {
   event.preventDefault();
   const expression = $("expression").value.trim();
   if (!expression) return;
-  appliedExpression = { expression, v1: $("v1").value, v2: $("v2").value };
+  appliedExpression = {
+    expression,
+    ...Object.fromEntries(
+      expressionKeys
+        .map((key) => [key, $(key).value])
+        .filter(([, value]) => value),
+    ),
+  };
   showMode();
   apply();
 };
@@ -720,10 +864,9 @@ function opacity() {
   const value = Number($("opacity").value);
   $("opacity-value").value = value + "%";
   tiles?.setOpacity(value / 100);
-  pendingTiles?.setOpacity(value / 100);
 }
 $("opacity").oninput = opacity;
-$("fit").onclick = fit;
+$("fit").onclick = () => fit();
 $("retry").onclick = () =>
   !selected
     ? discover()
@@ -958,7 +1101,10 @@ async function restore(fragment) {
       throw new Error("The saved layer is no longer in this catalog.");
     selected = layer;
     layerMetadata = undefined;
-    if (demo) $("demo-scene").value = layer.keys[0];
+    if (demo) {
+      $("demo-scene").value = layer.keys[0];
+      updateScenePreview(layer.keys[0]);
+    }
     bands();
     $("time-key").value = state.timeKey || "";
     timeOptions();
@@ -976,9 +1122,19 @@ async function restore(fragment) {
     setRange("single", params.stretch_range || params.r_range || [0, 1]);
     for (const key of ["r", "g", "b"])
       setRange(key, params[key + "_range"] || [0, 1]);
-    $("colormap").value = params.colormap || "";
-    for (const key of ["r", "g", "b", "v1", "v2", "expression"])
+    const palette = $("colormap");
+    if (
+      params.colormap &&
+      ![...palette.options].some(({ value }) => value === params.colormap)
+    )
+      palette.add(new Option(params.colormap, params.colormap));
+    palette.value = params.colormap || "";
+    for (const key of [...channelKeys, "v1", "expression"])
       if (params[key] !== undefined) $(key).value = params[key];
+    for (const key of expressionKeys.slice(1)) $(key).value = params[key] || "";
+    $("expression-more-bands").open = expressionKeys
+      .slice(2)
+      .some((key) => params[key]);
     if (state.render.mode === "rgb") {
       for (const channel of channelKeys)
         channelMetadata.set(
@@ -1011,11 +1167,12 @@ window.addEventListener("pagehide", () => {
   channelRequest.cancel();
   if (nativeUrl) URL.revokeObjectURL(nativeUrl);
 });
-async function discover() {
+async function discover({ refresh = false } = {}) {
   status("Reading catalog…", { loading: true });
   try {
     const connection = await connectService(serverUrl);
     client = connection.client;
+    const palettes = loadPalettes();
     const { identity } = connection;
     sourceRevision = identity.source_revision || sourceRevision;
     canShare =
@@ -1024,6 +1181,7 @@ async function discover() {
       !loopback(serverUrl.hostname);
     try {
       discovery = await client.discover();
+      nativeIds = undefined;
     } catch (error) {
       if (
         error.kind !== "http" ||
@@ -1033,6 +1191,7 @@ async function discover() {
         throw error;
       nativeIds = (await client.nativeLayers()).layers;
     }
+    await palettes;
     $("layer-count").textContent = layers().length;
     $("share").hidden = !canShare || !!nativeIds || !layers().length;
     $("share").disabled = !layers().length || !!nativeIds;
@@ -1076,19 +1235,23 @@ async function discover() {
       $("notice").hidden = true;
       return;
     }
-    if (location.hash && !nativeIds) await restore(location.hash);
+    const previous = layers().find((layer) => layer.id === selected?.id);
+    if (refresh && previous)
+      await choose(previous, { fitView: false, preserveStyle: true });
+    else if (location.hash && !nativeIds) await restore(location.hash);
     else if (demo && !nativeIds) await selectDemoScene($("demo-scene").value);
-    else
-      await choose(
-        layers().find((layer) => layer.id === selected?.id) || layers()[0],
-      );
+    else await choose(previous || layers()[0]);
   } catch (error) {
     fail(error);
   }
 }
-$("refresh").onclick = () => {
-  nativeIds = undefined;
-  discover();
+$("refresh").onclick = async () => {
+  $("refresh").disabled = true;
+  try {
+    await discover({ refresh: true });
+  } finally {
+    $("refresh").disabled = false;
+  }
 };
 document.querySelector(".brand").onclick = (event) => {
   event.preventDefault();

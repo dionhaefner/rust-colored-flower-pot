@@ -183,7 +183,16 @@
             <div id="layer-controls" hidden>
               <div id="demo-scene-control" class="field" hidden>
                 <label for="demo-scene">Scene</label>
-                <select id="demo-scene"></select>
+                <div class="scene-picker">
+                  <img
+                    id="scene-preview"
+                    alt=""
+                    width="48"
+                    height="48"
+                    hidden
+                  />
+                  <select id="demo-scene"></select>
+                </div>
               </div>
               <div class="field">
                 <label for="mode">Display mode</label
@@ -224,9 +233,43 @@
                     ><select id="v2"></select>
                   </div>
                 </div>
+                <details id="expression-more-bands">
+                  <summary>More bands</summary>
+                  <div class="two-columns">
+                    <div>
+                      <label for="v3">Band v3</label
+                      ><select id="v3"></select>
+                    </div>
+                    <div>
+                      <label for="v4">Band v4</label
+                      ><select id="v4"></select>
+                    </div>
+                    <div>
+                      <label for="v5">Band v5</label
+                      ><select id="v5"></select>
+                    </div>
+                  </div>
+                </details>
                 <div class="field">
-                  <label for="expression">Expression</label>
-                  <input id="expression" spellcheck="false" required />
+                  <div class="expression-label">
+                    <label for="expression">Expression</label>
+                    <details class="expression-help">
+                      <summary aria-label="Expression format">ⓘ</summary>
+                      <p id="expression-format">
+                        Refer to the bands as <code>v1</code> through
+                        <code>v5</code>. Use numbers, parentheses, arithmetic,
+                        or functions such as <code>abs(v1)</code> and
+                        <code>where(v1 &gt; 0, v2, v3)</code>. Example
+                        <code>(v1 - v2) / (v1 + v2)</code>.
+                      </p>
+                    </details>
+                  </div>
+                  <input
+                    id="expression"
+                    aria-describedby="expression-format"
+                    spellcheck="false"
+                    required
+                  />
                 </div>
                 <div class="expression-actions">
                   <button
@@ -237,7 +280,7 @@
                     Apply expression
                   </button>
                   <button id="ndvi" class="text-button" type="button" hidden>
-                    Insert NDVI
+                    Use NDVI
                   </button>
                 </div>
               </form>
@@ -444,6 +487,12 @@
                     <option value="plasma">Plasma</option>
                     <option value="inferno">Inferno</option>
                   </select>
+                  <div
+                    id="palette-preview"
+                    class="legend-bar"
+                    aria-hidden="true"
+                    hidden
+                  ></div>
                 </div>
 
                 <div id="rgb-correction" class="field" hidden>

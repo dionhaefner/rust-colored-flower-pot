@@ -11,6 +11,7 @@ import io
 import json
 import os
 import queue
+import re
 import socket
 import sqlite3
 import subprocess
@@ -342,11 +343,92 @@ def main():
                 expect(page.locator(".layer-row")).to_have_count(4)
                 expect(page.locator(".leaflet-tile-loaded").first).to_be_visible()
                 expect(page.locator("#mode")).to_have_value("rgb")
+                expect(page.locator("#scene-preview")).to_be_visible()
+                expect(page.locator("#scene-preview")).to_have_js_property(
+                    "naturalWidth", 96
+                )
+                held_tiles = []
+                singleband_tiles = re.compile(
+                    r"/singleband/lagoon/red/\d+/\d+/\d+\.png\?"
+                )
+                page.route(singleband_tiles, lambda route: held_tiles.append(route))
+                mode = page.get_by_label("Display mode", exact=True)
+                mode.select_option("singleband")
+                raster_layers = page.locator(".leaflet-tile-pane > .leaflet-layer")
+                expect(raster_layers).to_have_count(2)
+                expect(raster_layers.first).to_have_css("opacity", "0.8")
+                expect(raster_layers.last).to_have_css("opacity", "0")
+                page.unroute(singleband_tiles)
+                for route in held_tiles:
+                    route.continue_()
+                expect(raster_layers).to_have_count(1)
+                expect(raster_layers.first).to_have_css("opacity", "0.8")
+                refresh = page.get_by_role("button", name="Refresh")
+                refresh.click()
+                expect(refresh).to_be_enabled()
+                expect(mode).to_have_value("singleband")
+                expect(page.locator("#workspace")).to_have_attribute(
+                    "aria-busy", "false"
+                )
+                checks.append(
+                    "mode-switch-keeps-one-visible-layer-and-refresh-preserves-mode"
+                )
+
+                page.get_by_role("tab", name="Style").click()
+                palette = page.get_by_label("Color palette")
+                spec = json.loads((ROOT / "src/assets/swagger.json").read_text())
+                declared = next(
+                    parameter["schema"]["enum"]
+                    for parameter in spec["paths"]["/colormap"]["get"]["parameters"]
+                    if parameter["name"] == "colormap"
+                )
+                assert palette.locator("option").evaluate_all(
+                    "options => options.map(option => option.value)"
+                ) == ["", *(name for name in declared if name)]
+                swatches = page.locator("#palette-preview .swatch")
+                expect(swatches).to_have_count(16)
+                grayscale = swatches.first.evaluate(
+                    "cell => getComputedStyle(cell).backgroundColor"
+                )
+                palette.select_option("viridis_r")
+                expect(swatches.first).not_to_have_css("background-color", grayscale)
+
+                page.get_by_role("tab", name="Layers", exact=False).click()
+                mode.select_option("compute")
+                page.get_by_label("Expression format").click()
+                expect(page.locator("#expression-format")).to_be_visible()
+                page.get_by_label("Expression format").click()
+                page.get_by_text("More bands", exact=True).click()
+                for name, band in (("v3", "green"), ("v4", "blue"), ("v5", "nir")):
+                    page.get_by_label(f"Band {name}").select_option(band)
+                page.get_by_label("Expression", exact=True).fill(
+                    "(1.0*v1 + v2 + v3 + v4 + v5) / 25000"
+                )
+                with page.expect_response(
+                    lambda response: (
+                        "/compute/lagoon/" in response.url
+                        and "v5=nir" in response.url
+                        and response.status == 200
+                    )
+                ):
+                    page.get_by_role("button", name="Apply expression").click()
+                expect(page.locator("#workspace")).to_have_attribute(
+                    "aria-busy", "false"
+                )
+                refresh.click()
+                expect(refresh).to_be_enabled()
+                expect(mode).to_have_value("compute")
+                expect(page.get_by_label("Band v5")).to_have_value("nir")
+                checks.append("catalog-and-palette-previews-and-five-band-expressions")
+
                 page.get_by_label("Scene", exact=True).select_option("dolomites")
                 page.wait_for_function(
                     "document.querySelector('#workspace').getAttribute('aria-busy') === 'false'"
                 )
                 expect(page.locator("#mode")).to_have_value("singleband")
+                expect(page.locator("#scene-preview")).to_have_attribute(
+                    "src", re.compile(r"/singleband/dolomites/elevation/preview\.png")
+                )
                 expect(page.locator(".leaflet-control-attribution")).to_contain_text(
                     "Copernicus WorldDEM-30"
                 )
