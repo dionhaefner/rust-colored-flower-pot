@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import email
 import hashlib
 import importlib.util
 import re
@@ -34,6 +35,7 @@ def main() -> None:
             "pyproject.toml",
             "packaging/hatch_build.py",
             "packaging/bootstrap-gdal.py",
+            "packaging/compact_wheel_libs.py",
             "packaging/gdal-packages.lock.json",
             "packaging/stage-gdal-runtime.py",
             "packaging/stage-licenses.py",
@@ -50,6 +52,7 @@ def main() -> None:
             "python/rcfp/drivers/_store.py",
             "python/rcfp/server/app.py",
             "docs/compatibility.md",
+            "docs/_generated/version.json",
             "docs/native-migration.md",
         }
         if prefix + "setup.py" in names:
@@ -57,12 +60,20 @@ def main() -> None:
         missing = {name for name in required if prefix + name not in names}
         if missing:
             raise ValueError(f"source distribution is incomplete: {sorted(missing)}")
+        package = email.message_from_bytes(
+            archive.extractfile(prefix + "PKG-INFO").read()
+        )
+        if package["Version"] != version:
+            raise ValueError(
+                f"sdist metadata version differs from tag: {package['Version']}"
+            )
     spec = importlib.util.spec_from_file_location(
         "verify_wheel", Path(__file__).with_name("verify-wheel.py")
     )
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    module.check_pypi_size(sdists[0])
     platforms = set()
     for wheel in wheels:
         row = module.verify(wheel, version)

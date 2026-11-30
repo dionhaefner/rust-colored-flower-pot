@@ -34,7 +34,7 @@ jobs:
           init-shell: bash
 
       - name: Install Rust toolchain
-        run: rustup toolchain install 1.88.0 --profile minimal
+        run: rustup toolchain install 1.91.1 --profile minimal
 
       - name: Locate GDAL runtime
         run: python tests/ci-gdal-env.py
@@ -159,7 +159,7 @@ jobs:
           init-shell: bash
 
       - name: Install Rust toolchain
-        run: rustup toolchain install 1.88.0 --profile minimal --component llvm-tools-preview
+        run: rustup toolchain install 1.91.1 --profile minimal --component llvm-tools-preview
 
       - name: Install Rust coverage tool
         uses: taiki-e/install-action@v2
@@ -275,7 +275,7 @@ jobs:
           init-shell: bash
 
       - name: Install Rust toolchain
-        run: rustup toolchain install 1.88.0 --profile minimal
+        run: rustup toolchain install 1.91.1 --profile minimal
 
       - name: Locate GDAL runtime
         run: python tests/ci-gdal-env.py

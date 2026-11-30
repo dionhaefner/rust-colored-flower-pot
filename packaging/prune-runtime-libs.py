@@ -7,6 +7,8 @@ import subprocess
 from collections import deque
 from pathlib import Path
 
+from compact_wheel_libs import compact_library_links
+
 
 def dependencies(path: Path) -> list[str]:
     result = subprocess.run(
@@ -25,6 +27,7 @@ def prune(runtime: Path) -> None:
         raise RuntimeError("GDAL library is missing")
     pending = deque([*roots, gdal])
     reachable = set()
+    needed = set()
     while pending:
         path = pending.popleft().resolve()
         if path in reachable:
@@ -34,6 +37,7 @@ def prune(runtime: Path) -> None:
             name = Path(dependency).name
             target = by_name.get(name)
             if target is not None:
+                needed.add(name)
                 pending.append(target)
             elif "/conda-bld/" in dependency or dependency.startswith("@rpath/"):
                 raise RuntimeError(f"required bundled library is missing: {dependency}")
@@ -42,6 +46,7 @@ def prune(runtime: Path) -> None:
         if path.resolve() not in reachable:
             path.unlink()
             removed.append(path.name)
+    compact_library_links(library_dir, needed)
     print(
         f"macOS runtime closure: kept {len(libraries) - len(removed)} libraries; removed {len(removed)} unused libraries"
     )

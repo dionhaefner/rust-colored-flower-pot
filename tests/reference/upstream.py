@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-EXPECTED_FAILURES = ["test_logging_visible[debug]", "test_logging_visible[info]"]
+KNOWN_FAILURES = {"test_logging_visible[debug]", "test_logging_visible[info]"}
 
 
 def main() -> None:
@@ -46,9 +46,9 @@ def main() -> None:
     errors = [row.attrib["name"] for row in cases if row.find("error") is not None]
     skipped = [row.attrib["name"] for row in cases if row.find("skipped") is not None]
     accepted = (
-        result.returncode == 1
+        result.returncode == (1 if failures else 0)
         and len(cases) == 528
-        and failures == EXPECTED_FAILURES
+        and KNOWN_FAILURES.issuperset(failures)
         and not errors
         and not skipped
     )

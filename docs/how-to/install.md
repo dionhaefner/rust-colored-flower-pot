@@ -46,7 +46,7 @@ The build uses Hatch and Hatch VCS for package versioning. Its pinned Rustup
 helper obtains the Rust toolchain in `rust-toolchain.toml`. The first build also
 downloads Python/Cargo dependencies and checksum-locked conda-forge native
 runtime archives. It does not create a conda environment. The current toolchain
-is Rust 1.88.0. A source-built wheel inherits the native requirements of its build
+is Rust 1.91.1. A source-built wheel inherits the native requirements of its build
 host. Release wheel repair determines the advertised platform tag.
 
 For a reusable artifact:

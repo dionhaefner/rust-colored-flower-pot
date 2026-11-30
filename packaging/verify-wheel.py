@@ -13,8 +13,20 @@ import re
 import zipfile
 from pathlib import Path
 
+PYPI_FILE_LIMIT = 100 * 1024**2
+
+
+def check_pypi_size(path: Path) -> int:
+    size = path.stat().st_size
+    if size > PYPI_FILE_LIMIT:
+        raise ValueError(
+            f"{path.name} is {size} bytes and exceeds PyPI's 100 MiB limit"
+        )
+    return size
+
 
 def verify(path: Path, version: str | None = None) -> dict[str, object]:
+    size = check_pypi_size(path)
     with zipfile.ZipFile(path) as archive:
         if version is not None:
             assert path.name.startswith(f"rcfp-{version}-"), (
@@ -85,9 +97,10 @@ def verify(path: Path, version: str | None = None) -> dict[str, object]:
         assert {runtime + "licenses/" + name for name in required_notices} <= files, (
             "native runtime notices missing"
         )
-        assert any(name.startswith("rcfp/_native") for name in files), (
-            "Python extension missing"
-        )
+        suffix = ".pyd" if any(tag.endswith("-win_amd64") for tag in tags) else ".so"
+        assert {name for name in files if name.startswith("rcfp/_native")} == {
+            f"rcfp/_native.abi3{suffix}"
+        }, "unexpected Python extension files"
         assert {
             "rcfp_cli.py",
             "rcfp/_profile.py",
@@ -140,7 +153,7 @@ def verify(path: Path, version: str | None = None) -> dict[str, object]:
         "wheel": path.name,
         "version": metadata["Version"],
         "tags": tags,
-        "bytes": path.stat().st_size,
+        "bytes": size,
         "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
     }
 
