@@ -50,8 +50,11 @@ def export(
         "viewer.css",
         "viewer-connection.js",
         "natural-earth-land.geojson",
+        "palette-previews.json",
     ):
         shutil.copy2(client / name, out / name)
+    if api_url:
+        shutil.copy2(Path(__file__).with_name("scenes.json"), out / "scenes.json")
     shutil.copy2(client / "templates/index.html", out / "index.html")
     shutil.copy2(client.parent / "swagger.json", out / "swagger.json")
     for path in [out / "index.html", *out.glob("examples/*.html")]:

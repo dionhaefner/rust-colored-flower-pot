@@ -611,6 +611,7 @@ input[type="search"] {
   margin-top: 12px;
 }
 .field > label,
+.field-label,
 #time-controls > label {
   display: block;
   font-size: 12px;
@@ -646,16 +647,79 @@ input[type="number"] {
 #demo-scene-control {
   margin-bottom: 12px;
 }
-.scene-picker {
+.visual-picker > summary {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  min-height: 37px;
+  padding: 8px 10px;
+  border: 1px solid #cdd7ce;
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+  font-size: 13px;
 }
-#scene-preview {
-  flex: none;
+.visual-picker > summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: solid var(--muted);
+  border-width: 0 1px 1px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.visual-picker[open] > summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+.picker-options {
+  display: grid;
+  gap: 2px;
+  margin-top: 5px;
+  padding: 4px;
+  max-height: 255px;
+  overflow: auto;
+  border: 1px solid #cdd7ce;
+  border-radius: 6px;
+  background: #fff;
+}
+.picker-options button {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  min-height: 34px;
+  padding: 4px 7px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  text-align: left;
+  font-size: 13px;
+}
+.picker-options button:hover,
+.picker-options button[aria-pressed="true"] {
+  background: #e7efe8;
+}
+.picker-options img,
+.layer-glyph img {
   object-fit: cover;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 4px;
+}
+.picker-options img {
+  flex: none;
+}
+.layer-glyph {
+  position: relative;
+}
+.layer-glyph img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: #e7efe8;
+}
+.palette-ramp {
+  flex: 0 0 76px;
+  height: 12px;
+  border-radius: 3px;
 }
 .two-columns {
   display: grid;
@@ -701,9 +765,6 @@ input[type="number"] {
   box-shadow: 0 3px 12px #273c3021;
   font-size: 12px;
   line-height: 1.5;
-}
-#palette-preview {
-  margin-top: 7px;
 }
 .section-heading {
   display: flex;

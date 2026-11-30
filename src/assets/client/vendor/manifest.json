@@ -43,5 +43,15 @@
     "file": "ol-LICENSE.txt",
     "url": "https://cdn.jsdelivr.net/npm/ol@10.6.1/LICENSE.md",
     "sha256": "6c4347b83a8c9feef18d57b18e3b6c44cf901b3c344a4a1fbd837e421555ab8e"
+  },
+  {
+    "file": "leaflet-maplibre-gl.js",
+    "url": "https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.1.1/leaflet-maplibre-gl.js",
+    "sha256": "c7c0a383f0386f93c8b6584d71e32296e25061887cf15c95bb58112d17db6058"
+  },
+  {
+    "file": "leaflet-maplibre-LICENSE.txt",
+    "url": "https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.1.1/LICENSE",
+    "sha256": "eaa721ba158cbeff47ad53b1035dfc26ff744df66662c93ff715c9885197ebf3"
   }
 ]

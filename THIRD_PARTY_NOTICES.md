@@ -52,9 +52,10 @@ in Cargo.lock. No Python dependency is required by the native metadata engines.
 
 ## Browser client
 
-The bundled viewer uses Leaflet 1.9.4 (BSD-2-Clause). Independent SDK examples
-also embed MapLibre GL JS 5.7.3 (BSD-3-Clause and bundled dependency notices) and
-OpenLayers 10.6.1 (BSD-2-Clause). Exact acquisition URLs and SHA-256 checksums are
+The bundled viewer uses Leaflet 1.9.4 (BSD-2-Clause). The public demo uses
+MapLibre GL JS 5.7.3 (BSD-3-Clause and bundled dependency notices) and
+MapLibre GL Leaflet 0.1.1 (ISC) for its Positron basemap. The SDK examples also
+use MapLibre GL JS and OpenLayers 10.6.1 (BSD-2-Clause). Exact acquisition URLs and SHA-256 checksums are
 in `src/assets/client/vendor/manifest.json`. License texts are served with the
 assets and retained in `packaging/licenses/CLIENT-LICENSE.txt`, which is copied
 into native bundles and wheels. Source maps are omitted. The public SDK and viewer

@@ -102,7 +102,8 @@
           <label class="basemap-select"
             >Basemap
             <select id="basemap">
-              <option value="land">World land</option>
+              <option value="context" hidden>Positron</option>
+              <option value="land" selected>World land</option>
               <option value="streets">OpenStreetMap</option>
               <option value="none">None</option>
             </select>
@@ -182,17 +183,17 @@
             </div>
             <div id="layer-controls" hidden>
               <div id="demo-scene-control" class="field" hidden>
-                <label for="demo-scene">Scene</label>
-                <div class="scene-picker">
-                  <img
-                    id="scene-preview"
-                    alt=""
-                    width="48"
-                    height="48"
-                    hidden
-                  />
-                  <select id="demo-scene"></select>
-                </div>
+                <span id="scene-label" class="field-label">Scene</span>
+                <details id="demo-scene" class="visual-picker">
+                  <summary aria-labelledby="scene-label scene-value">
+                    <span id="scene-value"></span>
+                  </summary>
+                  <div
+                    class="picker-options"
+                    role="group"
+                    aria-labelledby="scene-label"
+                  ></div>
+                </details>
               </div>
               <div class="field">
                 <label for="mode">Display mode</label
@@ -479,20 +480,19 @@
               </div>
               <div class="style-group">
                 <div id="single-controls" class="field">
-                  <label for="colormap">Color palette</label
-                  ><select id="colormap">
-                    <option value="">Grayscale</option>
-                    <option value="viridis">Viridis</option>
-                    <option value="terrain">Terrain</option>
-                    <option value="plasma">Plasma</option>
-                    <option value="inferno">Inferno</option>
-                  </select>
-                  <div
-                    id="palette-preview"
-                    class="legend-bar"
-                    aria-hidden="true"
-                    hidden
-                  ></div>
+                  <span id="palette-label" class="field-label"
+                    >Color palette</span
+                  >
+                  <details id="colormap" class="visual-picker palette-picker">
+                    <summary aria-labelledby="palette-label palette-value">
+                      <span id="palette-value">Grayscale</span>
+                    </summary>
+                    <div
+                      class="picker-options"
+                      role="group"
+                      aria-labelledby="palette-label"
+                    ></div>
+                  </details>
                 </div>
 
                 <div id="rgb-correction" class="field" hidden>

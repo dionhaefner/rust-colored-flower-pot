@@ -320,9 +320,28 @@ def main():
             demo, f"http://127.0.0.1:{api.server_port}", "demo-fixtures"
         )
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=True, args=["--no-sandbox"])
+            browser = playwright.chromium.launch(
+                headless=True, args=["--no-sandbox", "--enable-unsafe-swiftshader"]
+            )
             try:
                 page = browser.new_page(viewport={"width": 1280, "height": 900})
+                positron = "https://tiles.openfreemap.org/styles/positron"
+                page.route(
+                    positron,
+                    lambda route: route.fulfill(
+                        json={
+                            "version": 8,
+                            "sources": {},
+                            "layers": [
+                                {
+                                    "id": "background",
+                                    "type": "background",
+                                    "paint": {"background-color": "#edeff0"},
+                                }
+                            ],
+                        }
+                    ),
+                )
                 page.route(
                     "https://tile.openstreetmap.org/**",
                     lambda route: route.fulfill(
@@ -343,10 +362,26 @@ def main():
                 expect(page.locator(".layer-row")).to_have_count(4)
                 expect(page.locator(".leaflet-tile-loaded").first).to_be_visible()
                 expect(page.locator("#mode")).to_have_value("rgb")
-                expect(page.locator("#scene-preview")).to_be_visible()
-                expect(page.locator("#scene-preview")).to_have_js_property(
-                    "naturalWidth", 96
-                )
+                expect(page.get_by_label("Observation key")).to_be_hidden()
+                layer_images = page.locator(".layer-row img")
+                expect(layer_images).to_have_count(4)
+                for image in layer_images.all():
+                    expect(image).to_have_js_property("naturalWidth", 96)
+                scene = page.locator("#demo-scene summary")
+                scene.press("Enter")
+                choices = page.get_by_role("group", name="Scene", exact=True)
+                expect(choices.get_by_role("button")).to_have_count(3)
+                scene_images = choices.locator("img")
+                expect(scene_images).to_have_count(3)
+                for image in scene_images.all():
+                    expect(image).to_have_js_property("naturalWidth", 96)
+                scene.press("ArrowDown")
+                expect(
+                    choices.get_by_role("button", name="Venice lagoon")
+                ).to_be_focused()
+                page.keyboard.press("Escape")
+                expect(scene).to_be_focused()
+                expect(choices).to_be_hidden()
                 held_tiles = []
                 singleband_tiles = re.compile(
                     r"/singleband/lagoon/red/\d+/\d+/\d+\.png\?"
@@ -375,23 +410,31 @@ def main():
                 )
 
                 page.get_by_role("tab", name="Style").click()
-                palette = page.get_by_label("Color palette")
+                page.locator("#colormap summary").click()
+                palette = page.get_by_role("group", name="Color palette")
                 spec = json.loads((ROOT / "src/assets/swagger.json").read_text())
                 declared = next(
                     parameter["schema"]["enum"]
                     for parameter in spec["paths"]["/colormap"]["get"]["parameters"]
                     if parameter["name"] == "colormap"
                 )
-                assert palette.locator("option").evaluate_all(
-                    "options => options.map(option => option.value)"
+                assert palette.get_by_role("button").evaluate_all(
+                    "rows => rows.map(row => row.dataset.value)"
                 ) == ["", *(name for name in declared if name)]
-                swatches = page.locator("#palette-preview .swatch")
-                expect(swatches).to_have_count(16)
-                grayscale = swatches.first.evaluate(
-                    "cell => getComputedStyle(cell).backgroundColor"
+                assert palette.locator(".palette-ramp").evaluate_all(
+                    "ramps => ramps.every(ramp => getComputedStyle(ramp).backgroundImage.startsWith('linear-gradient'))"
                 )
-                palette.select_option("viridis_r")
-                expect(swatches.first).not_to_have_css("background-color", grayscale)
+                with page.expect_response(
+                    lambda response: (
+                        "/colormap?" in response.url
+                        and "colormap=viridis_r" in response.url
+                        and response.status == 200
+                    )
+                ):
+                    palette.get_by_role(
+                        "button", name="Viridis (reversed)", exact=True
+                    ).click()
+                expect(palette).to_be_hidden()
 
                 page.get_by_role("tab", name="Layers", exact=False).click()
                 mode.select_option("compute")
@@ -421,23 +464,24 @@ def main():
                 expect(page.get_by_label("Band v5")).to_have_value("nir")
                 checks.append("catalog-and-palette-previews-and-five-band-expressions")
 
-                page.get_by_label("Scene", exact=True).select_option("dolomites")
+                scene.click()
+                choices.get_by_role("button", name="Dolomites").click()
                 page.wait_for_function(
                     "document.querySelector('#workspace').getAttribute('aria-busy') === 'false'"
                 )
                 expect(page.locator("#mode")).to_have_value("singleband")
-                expect(page.locator("#scene-preview")).to_have_attribute(
-                    "src", re.compile(r"/singleband/dolomites/elevation/preview\.png")
-                )
+                expect(page.locator("#scene-value")).to_have_text("Dolomites")
+                expect(page.get_by_label("Observation key")).to_be_hidden()
                 expect(page.locator(".leaflet-control-attribution")).to_contain_text(
                     "Copernicus WorldDEM-30"
                 )
                 expect(page.locator(".leaflet-tile-loaded").first).to_be_visible()
                 expect(page.locator("#share")).to_be_hidden()
-                expect(page.get_by_label("Basemap")).to_have_value("streets")
-                expect(
-                    page.locator(".leaflet-streets-pane .leaflet-tile-loaded").first
-                ).to_be_visible()
+                expect(page.get_by_label("Basemap")).to_have_value("context")
+                expect(page.locator(".leaflet-context-pane canvas")).to_be_visible()
+                expect(page.locator(".leaflet-control-attribution")).to_contain_text(
+                    "OpenFreeMap"
+                )
                 expect(page.get_by_label("Layer opacity")).to_have_value("80")
                 page.get_by_label("Basemap").select_option("land")
                 page.locator("#opacity").evaluate(
@@ -450,6 +494,12 @@ def main():
                     colors = image.convert("RGB").getcolors(image.width * image.height)
                 assert any(count > 1000 and color == fill for count, color in colors)
                 checks.append("world-land-basemap-paints-map")
+                page.unroute(positron)
+                page.route(positron, lambda route: route.abort())
+                page.reload(wait_until="networkidle")
+                expect(page.get_by_label("Basemap")).to_have_value("land")
+                expect(page.locator(".leaflet-land-pane path").first).to_be_visible()
+                checks.append("positron-default-and-offline-fallback")
                 page.goto(
                     origin + "/project/demo/examples/leaflet.html",
                     wait_until="networkidle",

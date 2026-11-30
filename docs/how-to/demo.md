@@ -38,11 +38,12 @@ CORS for the viewer's origin.
 Open the [live explorer](https://dionhaefner.github.io/rust-colored-flower-pot/demo/).
 GitHub Pages serves the viewer, and the
 [Lambda API](https://atyp7fgt6ar4i4eddkp2jndixi0abpia.lambda-url.eu-north-1.on.aws/apidoc)
-serves catalog metadata and imagery. Use **Layers** to switch bands or build an
-RGB composite, and **Style** to adjust contrast and color.
-The public demo opens over OpenStreetMap with partial imagery opacity so the
-streets remain visible. Choose **World land** or **None** in the basemap menu,
-or set layer opacity to 100% in **Style** to see the imagery at full opacity.
+serves catalog metadata and imagery. Open **Scene** to preview and switch
+scenes. Use **Layers** to switch bands or build an RGB composite, and open
+**Color palette** under **Style** to compare palettes before applying one.
+The public demo opens over a simplified [OpenFreeMap Positron](https://openfreemap.org/)
+basemap. Choose **World land**, **OpenStreetMap**, or **None** in the basemap
+menu. Set **Layer opacity** to 100% to show the raster at full opacity.
 
 ## Deployment layout
 
@@ -53,6 +54,11 @@ holds checksum-pinned cloud-optimized GeoTIFFs. The demo catalog includes native
 and 30 m Copernicus elevation tiles around the Dolomites and Cape Town. The catalog
 is precomputed and packaged with the function. Tile requests use database-backed S3 raster paths.
 They do not discover STAC Items or stage whole STAC assets.
+
+`packaging/demo/scenes.json` sets each scene's opening band, display mode, RGB
+channel mapping or palette, and optional map bounds. The viewer uses raster
+metadata for the opening contrast and uses raster bounds when the scene leaves
+the opening view unspecified.
 
 Infrastructure and deployment helpers live in `packaging/demo/`. Two CloudFormation
 stacks separate S3/ECR storage from the function, permissions and logs. Optional

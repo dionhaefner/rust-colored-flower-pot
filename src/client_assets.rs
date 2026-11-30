@@ -9,6 +9,10 @@ pub fn asset(path: &str) -> Option<(&'static [u8], &'static str)> {
             include_bytes!("assets/client/natural-earth-land.geojson"),
             "application/geo+json",
         )),
+        "/palette-previews.json" => Some((
+            include_bytes!("assets/client/palette-previews.json"),
+            "application/json",
+        )),
         "/swagger.json" => Some((include_bytes!("assets/swagger.json"), "application/json")),
         "/examples/leaflet.html" => Some((
             include_bytes!("assets/client/examples/leaflet.html"),
@@ -38,6 +42,14 @@ pub fn asset(path: &str) -> Option<(&'static [u8], &'static str)> {
         "/vendor/leaflet-LICENSE.txt" => Some((
             include_bytes!("assets/client/vendor/leaflet-LICENSE.txt"),
             "text/plain",
+        )),
+        "/vendor/leaflet-maplibre-LICENSE.txt" => Some((
+            include_bytes!("assets/client/vendor/leaflet-maplibre-LICENSE.txt"),
+            "text/plain",
+        )),
+        "/vendor/leaflet-maplibre-gl.js" => Some((
+            include_bytes!("assets/client/vendor/leaflet-maplibre-gl.js"),
+            "text/javascript",
         )),
         "/vendor/leaflet.css" => Some((
             include_bytes!("assets/client/vendor/leaflet.css"),

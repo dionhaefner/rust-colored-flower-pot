@@ -1,0 +1,21 @@
+{
+  "lagoon": {
+    "label": "Venice lagoon",
+    "mode": "rgb",
+    "band": "red",
+    "channels": { "r": "red", "g": "green", "b": "blue" }
+  },
+  "dolomites": {
+    "label": "Dolomites",
+    "mode": "singleband",
+    "band": "elevation",
+    "colormap": "terrain"
+  },
+  "cape-town": {
+    "label": "Cape Town",
+    "mode": "singleband",
+    "band": "elevation",
+    "colormap": "terrain",
+    "viewBounds": [18.18, -34.0, 18.7, -33.73]
+  }
+}
