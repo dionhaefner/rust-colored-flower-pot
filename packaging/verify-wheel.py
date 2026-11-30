@@ -26,7 +26,7 @@ def check_pypi_size(path: Path) -> int:
 
 
 def verify(path: Path, version: str | None = None) -> dict[str, object]:
-    size = check_pypi_size(path)
+    file_size = check_pypi_size(path)
     with zipfile.ZipFile(path) as archive:
         if version is not None:
             assert path.name.startswith(f"rcfp-{version}-"), (
@@ -97,9 +97,10 @@ def verify(path: Path, version: str | None = None) -> dict[str, object]:
         assert {runtime + "licenses/" + name for name in required_notices} <= files, (
             "native runtime notices missing"
         )
-        suffix = ".pyd" if any(tag.endswith("-win_amd64") for tag in tags) else ".so"
+        is_windows = any(tag.endswith("-win_amd64") for tag in tags)
+        suffix = ".pyd" if is_windows else ".abi3.so"
         assert {name for name in files if name.startswith("rcfp/_native")} == {
-            f"rcfp/_native.abi3{suffix}"
+            f"rcfp/_native{suffix}"
         }, "unexpected Python extension files"
         assert {
             "rcfp_cli.py",
@@ -153,7 +154,7 @@ def verify(path: Path, version: str | None = None) -> dict[str, object]:
         "wheel": path.name,
         "version": metadata["Version"],
         "tags": tags,
-        "bytes": size,
+        "bytes": file_size,
         "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
     }
 

@@ -286,7 +286,7 @@ jobs:
           done
 
           "$wheel_python" -I \
-            -c "import rcfp; assert rcfp._native.__file__.endswith(('.abi3.so', '.abi3.pyd'))"
+            -c "import rcfp; assert rcfp._native.__file__.endswith(('.abi3.so', '.pyd'))"
           "$wheel_python" -I - <<'PYCODE'
           import rcfp
           try:

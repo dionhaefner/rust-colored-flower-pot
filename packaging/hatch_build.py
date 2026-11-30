@@ -99,7 +99,7 @@ class CustomBuildHook(BuildHookInterface):
             )
 
         runtime = staged / "rcfp" / "runtime"
-        suffix = ".abi3.pyd" if sys.platform == "win32" else ".abi3.so"
+        suffix = ".pyd" if sys.platform == "win32" else ".abi3.so"
         extension = staged / "rcfp" / ("_native" + suffix)
         if not runtime.is_dir() or not extension.is_file():
             raise RuntimeError("native package stage is incomplete")

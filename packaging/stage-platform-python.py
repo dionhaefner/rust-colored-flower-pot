@@ -98,7 +98,7 @@ subprocess.run(
 )
 # Compile against the active CPython and the staged Rust import library.
 include = sysconfig.get_paths()["include"]
-suffix = ".abi3.pyd" if sys.platform == "win32" else ".abi3.so"
+suffix = ".pyd" if sys.platform == "win32" else ".abi3.so"
 extension = output / "rcfp" / ("_native" + suffix)
 source = str(ROOT / "python/native.c")
 if sys.platform == "win32":
