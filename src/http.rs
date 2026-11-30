@@ -657,14 +657,14 @@ impl Application {
             );
             return r;
         }
-        if render_route(path) {
-            if let Err(error) = self.validate_render_options(path, &parameters) {
-                return if error == "legacy internal error" {
-                    html_error(500)
-                } else {
-                    json_error(400, &error)
-                };
-            }
+        if render_route(path)
+            && let Err(error) = self.validate_render_options(path, &parameters)
+        {
+            return if error == "legacy internal error" {
+                html_error(500)
+            } else {
+                json_error(400, &error)
+            };
         }
         let result = match path {
             "/keys" => self.keys(),
@@ -744,17 +744,14 @@ impl Application {
         }
         let rgb = path.starts_with("/rgb/");
         let compute = path.starts_with("/compute/");
-        if !rgb {
-            if let Some(name) = parameters.get("colormap") {
-                if name != "explicit" {
-                    self.palettes.get(name)?;
-                }
-            }
+        if !rgb
+            && let Some(name) = parameters.get("colormap")
+            && name != "explicit"
+        {
+            self.palettes.get(name)?;
         }
-        if !compute {
-            if let Some(transform) = parameters.get("color_transform") {
-                color::parse(transform, if rgb { 3 } else { 1 })?;
-            }
+        if !compute && let Some(transform) = parameters.get("color_transform") {
+            color::parse(transform, if rgb { 3 } else { 1 })?;
         }
         let ranges = if rgb {
             vec!["r_range", "g_range", "b_range"]
@@ -1061,10 +1058,11 @@ impl Application {
             .get("colormap")
             .map(String::as_str)
             .or_else(|| metadata.metadata["defaults"]["colormap"].as_str());
-        if let Some(other) = colormap {
-            if !self.palettes.0.contains_key(other) && other != "explicit" {
-                return Err(format!("Encountered invalid color map {other}"));
-            }
+        if let Some(other) = colormap
+            && !self.palettes.0.contains_key(other)
+            && other != "explicit"
+        {
+            return Err(format!("Encountered invalid color map {other}"));
         }
         let explicit = parameters
             .get("explicit_color_map")
@@ -1912,17 +1910,17 @@ pub(crate) fn api_spec() -> Value {
 fn update_palette_enums(value: &mut Value, palettes: &Palettes) {
     match value {
         Value::Object(obj) => {
-            if let Some(values) = obj.get_mut("enum").and_then(Value::as_array_mut) {
-                if values.iter().any(|v| v == "viridis") {
-                    let nullable = values.iter().any(Value::is_null);
-                    let explicit = values.iter().any(|v| v == "explicit");
-                    *values = palettes.0.keys().map(|k| json!(k)).collect();
-                    if explicit {
-                        values.insert(0, json!("explicit"));
-                    }
-                    if nullable {
-                        values.push(Value::Null);
-                    }
+            if let Some(values) = obj.get_mut("enum").and_then(Value::as_array_mut)
+                && values.iter().any(|v| v == "viridis")
+            {
+                let nullable = values.iter().any(Value::is_null);
+                let explicit = values.iter().any(|v| v == "explicit");
+                *values = palettes.0.keys().map(|k| json!(k)).collect();
+                if explicit {
+                    values.insert(0, json!("explicit"));
+                }
+                if nullable {
+                    values.push(Value::Null);
                 }
             }
             for v in obj.values_mut() {

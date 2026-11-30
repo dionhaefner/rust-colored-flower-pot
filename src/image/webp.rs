@@ -14,24 +14,23 @@ static CODEC: OnceLock<Result<Codec>> = OnceLock::new();
 
 fn load() -> Result<Codec> {
     let mut paths = Vec::new();
-    if let Some(gdal) = crate::settings::var_os("TERRACOTTA_GDAL_LIBRARY") {
-        if let Some(directory) = PathBuf::from(gdal).parent() {
-            if let Ok(entries) = std::fs::read_dir(directory) {
-                paths.extend(
-                    entries
-                        .filter_map(|entry| entry.ok())
-                        .map(|entry| entry.path())
-                        .filter(|path| {
-                            let name = path.file_name().unwrap_or_default().to_string_lossy();
-                            (name.starts_with("libwebp.")
-                                || name.starts_with("libwebp-")
-                                || name == "webp.dll"
-                                || name == "libwebp.dll")
-                                && path.is_file()
-                        }),
-                );
-            }
-        }
+    if let Some(gdal) = crate::settings::var_os("TERRACOTTA_GDAL_LIBRARY")
+        && let Some(directory) = PathBuf::from(gdal).parent()
+        && let Ok(entries) = std::fs::read_dir(directory)
+    {
+        paths.extend(
+            entries
+                .filter_map(|entry| entry.ok())
+                .map(|entry| entry.path())
+                .filter(|path| {
+                    let name = path.file_name().unwrap_or_default().to_string_lossy();
+                    (name.starts_with("libwebp.")
+                        || name.starts_with("libwebp-")
+                        || name == "webp.dll"
+                        || name == "libwebp.dll")
+                        && path.is_file()
+                }),
+        );
     }
     paths.sort();
     paths.push(libloading::library_filename("webp").into());

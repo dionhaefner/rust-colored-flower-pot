@@ -53,25 +53,23 @@ pub(super) enum CachedRaster {
 
 impl CachedRaster {
     pub fn new(raster: Arc<Raster>, compact: bool) -> Self {
-        if compact {
-            if let Some(samples) = Samples::pack(&raster) {
-                let mut mask = vec![0; raster.mask.len().div_ceil(64)];
-                for (i, &masked) in raster.mask.iter().enumerate() {
-                    if masked {
-                        mask[i / 64] |= 1 << (i % 64);
-                    }
+        if compact && let Some(samples) = Samples::pack(&raster) {
+            let mut mask = vec![0; raster.mask.len().div_ceil(64)];
+            for (i, &masked) in raster.mask.iter().enumerate() {
+                if masked {
+                    mask[i / 64] |= 1 << (i % 64);
                 }
-                let compact = Self::Compact(Arc::new(Compact {
-                    width: raster.width,
-                    height: raster.height,
-                    data_type: raster.data_type,
-                    samples,
-                    mask,
-                    expanded: Mutex::new(Arc::downgrade(&raster)),
-                }));
-                if compact.bytes() < raster.values.capacity() * 8 + raster.mask.capacity() {
-                    return compact;
-                }
+            }
+            let compact = Self::Compact(Arc::new(Compact {
+                width: raster.width,
+                height: raster.height,
+                data_type: raster.data_type,
+                samples,
+                mask,
+                expanded: Mutex::new(Arc::downgrade(&raster)),
+            }));
+            if compact.bytes() < raster.values.capacity() * 8 + raster.mask.capacity() {
+                return compact;
             }
         }
         Self::Full(raster)

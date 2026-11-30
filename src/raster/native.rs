@@ -88,12 +88,11 @@ impl Gdal {
                         .map(Some);
                 }
             }
-            if self.native_plan {
-                if let Some(rasters) =
+            if self.native_plan
+                && let Some(rasters) =
                     self.read_planned_native(source, requests, bounds, algorithm)?
-                {
-                    return Ok(Some(rasters));
-                }
+            {
+                return Ok(Some(rasters));
             }
             let warped = self.create_warped_dataset(
                 source,

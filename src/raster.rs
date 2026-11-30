@@ -538,10 +538,11 @@ impl Gdal {
         if request.size[0] == 0 || request.size[1] == 0 {
             return Err("tile dimensions must be positive".into());
         }
-        if self.native_direct && self.target_crs.eq_ignore_ascii_case("EPSG:3857") {
-            if let Some(mut rasters) = self.tiff.read(path, &[request], self.reprojection.0) {
-                return Ok(rasters.remove(0));
-            }
+        if self.native_direct
+            && self.target_crs.eq_ignore_ascii_case("EPSG:3857")
+            && let Some(mut rasters) = self.tiff.read(path, &[request], self.reprojection.0)
+        {
+            return Ok(rasters.remove(0));
         }
         let started = Instant::now();
         crate::telemetry::raster_backend_read(crate::telemetry::RasterBackend::Gdal);
@@ -571,10 +572,11 @@ impl Gdal {
     }
 
     pub fn read_bands(&self, path: &Path, requests: &[ReadRequest]) -> Result<Vec<Raster>> {
-        if self.native_direct && self.target_crs.eq_ignore_ascii_case("EPSG:3857") {
-            if let Some(rasters) = self.tiff.read(path, requests, self.reprojection.0) {
-                return Ok(rasters);
-            }
+        if self.native_direct
+            && self.target_crs.eq_ignore_ascii_case("EPSG:3857")
+            && let Some(rasters) = self.tiff.read(path, requests, self.reprojection.0)
+        {
+            return Ok(rasters);
         }
         if requests.iter().any(|request| request.grid.is_some()) {
             return requests
@@ -1279,10 +1281,10 @@ fn find_named_library(root: &Path, depth: usize) -> Option<PathBuf> {
         {
             return Some(path);
         }
-        if path.is_dir() {
-            if let Some(found) = find_named_library(&path, depth - 1) {
-                return Some(found);
-            }
+        if path.is_dir()
+            && let Some(found) = find_named_library(&path, depth - 1)
+        {
+            return Some(found);
         }
     }
     None

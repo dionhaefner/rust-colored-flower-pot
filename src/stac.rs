@@ -300,10 +300,9 @@ impl Selection {
                 if let Some(declared) = a["file:checksum"]
                     .as_str()
                     .and_then(|v| v.strip_prefix("1220"))
+                    && !checksum.eq_ignore_ascii_case(declared)
                 {
-                    if !checksum.eq_ignore_ascii_case(declared) {
-                        return Err("STAC explicit revision conflicts with file:checksum".into());
-                    }
+                    return Err("STAC explicit revision conflicts with file:checksum".into());
                 }
                 let href = a["href"]
                     .as_str()
@@ -397,10 +396,9 @@ impl Selection {
             if let Some(previous) = seen.insert(
                 (collection.to_owned(), id.to_owned()),
                 item_identity.clone(),
-            ) {
-                if previous != item_identity {
-                    return Err("conflicting STAC Item revisions in one selection".into());
-                }
+            ) && previous != item_identity
+            {
+                return Err("conflicting STAC Item revisions in one selection".into());
             }
             for a in item_assets {
                 assets.insert(
@@ -507,15 +505,15 @@ impl Selection {
             }
         }
         for key in ["collections", "ids"] {
-            if let Some(v) = query.get(key) {
-                if !v.as_array().is_some_and(|a| {
+            if let Some(v) = query.get(key)
+                && !v.as_array().is_some_and(|a| {
                     !a.is_empty()
                         && a.len() <= 100
                         && a.iter()
                             .all(|v| v.as_str().is_some_and(|s| !s.is_empty() && s.len() <= 1024))
-                }) {
-                    return Err("invalid STAC search identifiers".into());
-                }
+                })
+            {
+                return Err("invalid STAC search identifiers".into());
             }
         }
         let limit = query

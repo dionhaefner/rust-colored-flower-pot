@@ -189,6 +189,7 @@ jobs:
               build/ci/ci-wheels-raw/*.whl
           else
             delvewheel repair \
+              --ignore-existing \
               --analyze-existing \
               --no-mangle-all \
               -w build/ci/ci-wheels \

@@ -878,8 +878,10 @@ fn remote_probe(location: &str) -> Result<Value> {
             .map(|(end, _)| end + 1);
         // Do not download a body when the origin ignores Range or sends an invalid range.
         let mut read = 0;
-        if status == 206 && expected_bytes.is_some() {
-            while read < expected_bytes.unwrap() {
+        if status == 206
+            && let Some(expected) = expected_bytes
+        {
+            while read < expected {
                 let Some(chunk) = response.chunk().await.map_err(|_| "remote")? else {
                     break;
                 };

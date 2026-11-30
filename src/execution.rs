@@ -427,10 +427,10 @@ impl NeighborQueue {
             if cache.entries.contains_key(&key) || !self.keys.insert(key.clone()) {
                 continue;
             }
-            if self.pending.len() >= 128 {
-                if let Some(oldest) = self.pending.pop_back() {
-                    self.keys.remove(&oldest.key);
-                }
+            if self.pending.len() >= 128
+                && let Some(oldest) = self.pending.pop_back()
+            {
+                self.keys.remove(&oldest.key);
             }
             self.pending.push_front(Neighbor {
                 key,

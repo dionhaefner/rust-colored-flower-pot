@@ -289,10 +289,10 @@ fn evaluate_inner(
         return Err(error.into());
     }
     for op in &parser.code {
-        if let Instruction::Variable(name) = op {
-            if !operands.contains_key(name) {
-                return Err(format!("unrecognized name '{name}' in expression"));
-            }
+        if let Instruction::Variable(name) = op
+            && !operands.contains_key(name)
+        {
+            return Err(format!("unrecognized name '{name}' in expression"));
         }
     }
     let first = operands.values().next();
