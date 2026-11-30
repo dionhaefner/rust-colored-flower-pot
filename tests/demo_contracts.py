@@ -25,7 +25,7 @@ from http.server import (
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from PIL import Image
+from PIL import Image, ImageColor
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -357,6 +357,17 @@ def main():
                     page.locator(".leaflet-streets-pane .leaflet-tile-loaded").first
                 ).to_be_visible()
                 expect(page.get_by_label("Layer opacity")).to_have_value("80")
+                page.get_by_label("Basemap").select_option("land")
+                page.locator("#opacity").evaluate(
+                    "slider => { slider.value = 0; slider.dispatchEvent(new Event('input')); }"
+                )
+                land = page.locator(".leaflet-land-pane path").first
+                expect(land).to_be_visible()
+                fill = ImageColor.getrgb(land.get_attribute("fill"))
+                with Image.open(io.BytesIO(page.locator("#map").screenshot())) as image:
+                    colors = image.convert("RGB").getcolors(image.width * image.height)
+                assert any(count > 1000 and color == fill for count, color in colors)
+                checks.append("world-land-basemap-paints-map")
                 page.goto(
                     origin + "/project/demo/examples/leaflet.html",
                     wait_until="networkidle",
