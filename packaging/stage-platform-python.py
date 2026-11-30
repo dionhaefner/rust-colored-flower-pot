@@ -80,7 +80,12 @@ else:
             ],
             check=True,
         )
-if sys.platform == "darwin":
+if sys.platform == "win32":
+    subprocess.run(
+        [sys.executable, str(ROOT / "packaging/isolate-windows-dlls.py"), str(runtime)],
+        check=True,
+    )
+elif sys.platform == "darwin":
     subprocess.run(
         [sys.executable, str(ROOT / "packaging/prune-runtime-libs.py"), str(runtime)],
         check=True,

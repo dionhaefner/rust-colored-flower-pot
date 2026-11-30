@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import io
 import json
+import os
 import shutil
 import socket
 import subprocess
@@ -19,6 +20,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+from wheel_process import stop_cli_server
 
 ROOT = Path(__file__).resolve().parents[1]
 CORPUS = ROOT / "tests" / "fixtures" / "corpus"
@@ -27,6 +29,11 @@ CORPUS = ROOT / "tests" / "fixtures" / "corpus"
 def equal(actual, expected, label="value"):
     if actual != expected:
         raise AssertionError(f"{label}: {actual!r} != {expected!r}")
+
+
+def equal_geographic_bounds(actual, expected):
+    # The coordinate transform can differ by a few ULPs across native builds.
+    np.testing.assert_allclose(actual, expected, rtol=0, atol=1e-12, strict=True)
 
 
 def check(condition, message):
@@ -77,6 +84,8 @@ def main():
         record["seconds"] = round(time.monotonic() - started, 3)
         results.append(record)
         print(f"{record['status']}: {case_id}", flush=True)
+        if "error" in record:
+            print(record["error"], flush=True)
 
     def fixture_check(row):
         path = files[row["id"]]
@@ -196,7 +205,7 @@ def main():
         equal(status, 200)
         equal(body["keys"], {"scene": "lagoon", "band": "red"})
         check(body["range"][1] > body["range"][0], "empty range")
-        equal(body["bounds"], fixtures["red"]["geographic_bounds"], "metadata bounds")
+        equal_geographic_bounds(body["bounds"], fixtures["red"]["geographic_bounds"])
 
     run("http.metadata.geometry-range", metadata)
 
@@ -442,13 +451,18 @@ def main():
             [
                 sys.executable,
                 "-m",
-                "rcfp.cli",
+                "rcfp_cli",
                 "serve",
                 "-d",
                 str(database),
                 "--bind",
                 f"127.0.0.1:{port}",
             ],
+            env={
+                name: value
+                for name, value in os.environ.items()
+                if name != "TERRACOTTA_GDAL_LIBRARY"
+            },
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
         )
@@ -482,19 +496,14 @@ def main():
                     "CLI HTTP image differs from Python adapter",
                 )
         finally:
-            process.terminate()
-            try:
-                process.communicate(timeout=5)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.communicate()
+            stop_cli_server(process)
 
     run("adapter.cli.http-render", cli_server)
 
     def storage_roundtrip():
         metadata = store.get_metadata(["lagoon", "red"])
         check(isinstance(metadata["bounds"], tuple), "Python bounds type changed")
-        equal(tuple(metadata["bounds"]), tuple(fixtures["red"]["geographic_bounds"]))
+        equal_geographic_bounds(metadata["bounds"], fixtures["red"]["geographic_bounds"])
         store.delete(["edge", "red"])
         try:
             store.get_metadata(["edge", "red"])
@@ -529,7 +538,7 @@ def main():
 
     def metadata_compute():
         result = rcfp.compute_metadata(files["red"])
-        equal(tuple(result["bounds"]), tuple(fixtures["red"]["geographic_bounds"]))
+        equal_geographic_bounds(result["bounds"], fixtures["red"]["geographic_bounds"])
         check(result["range"][1] > result["range"][0], "computed range invalid")
 
     run("python.compute-metadata", metadata_compute)

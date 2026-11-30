@@ -150,7 +150,7 @@ jobs:
           if [[ "$RUNNER_OS" == macOS ]]; then
             python -m pip install delocate==0.13.0
           else
-            python -m pip install delvewheel==1.13.1
+            python -m pip install delvewheel==1.13.1 pefile==2024.8.26
           fi
 
       - name: Check native notice staging
@@ -204,13 +204,13 @@ jobs:
             build/ci/ci-wheels-raw/*.whl
 
           PYTHONPATH="$PWD/build/ci/ci-raw-install" python - <<'PYCODE'
+          import sqlite3
+          import ssl
+
           import rcfp
-          try:
-              rcfp.compute_metadata("rcfp-package-check-missing.tif")
-          except rcfp.RcfpError:
-              pass
-          else:
-              raise AssertionError("missing raster unexpectedly opened")
+
+          metadata = rcfp.compute_metadata("tests/fixtures/corpus/red.tif")
+          assert metadata["valid_percentage"] > 0
           PYCODE
 
       - name: Check wheel contents and tag
@@ -288,7 +288,13 @@ jobs:
           "$wheel_python" -I \
             -c "import rcfp; assert rcfp._native.__file__.endswith(('.abi3.so', '.pyd'))"
           "$wheel_python" -I - <<'PYCODE'
+          import sqlite3
+          import ssl
+
           import rcfp
+
+          metadata = rcfp.compute_metadata("tests/fixtures/corpus/red.tif")
+          assert metadata["valid_percentage"] > 0
           try:
               rcfp.compute_metadata("rcfp-package-check-missing.tif")
           except rcfp.RcfpError:
@@ -322,6 +328,7 @@ jobs:
           fi
 
           "$wheel_python" tests/remote_contracts.py --out build/ci/ci-remote
+          "$wheel_python" docs/tools/generate_reference.py
           "$wheel_python" docs/tools/verify.py --out build/ci/ci-docs-examples
 
           RCFP_COMPAT_PROFILE=terracotta \
