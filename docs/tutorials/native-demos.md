@@ -55,7 +55,7 @@ rcfp connect localhost:5000 --local
 ```
 
 Select **lagoon / red** and choose **RGB composite**. Keep the map extent fixed,
-switch to **Expression**, then click **Insert NDVI** and **Apply expression**.
+switch to **Expression**, then click **Use NDVI** and **Apply expression**.
 Under **Style**, choose **Viridis**. Use **Share view** and reopen the link in
 another tab to restore the map extent and expression.
 

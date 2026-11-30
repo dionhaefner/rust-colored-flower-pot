@@ -560,7 +560,7 @@ def main() -> None:
                 page.get_by_label("Display mode", exact=True).select_option("compute")
                 expect(page.get_by_label("Expression", exact=True)).to_have_value("")
                 before = len(responses)
-                page.get_by_role("button", name="Insert NDVI").click()
+                page.get_by_role("button", name="Use NDVI").click()
                 expect(page.get_by_label("Expression", exact=True)).not_to_have_value(
                     ""
                 )

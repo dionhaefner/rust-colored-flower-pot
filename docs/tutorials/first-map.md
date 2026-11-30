@@ -53,7 +53,7 @@ rcfp connect localhost:5000 --local
 
 Choose **lagoon / red** in **Layers**. To compose an RGB image, set **Display
 mode** to **RGB composite** and assign the red, green, and blue bands. To try
-NDVI, choose **Expression**, then **Insert NDVI** and **Apply expression**. Use
+NDVI, choose **Expression**, then **Use NDVI** and **Apply expression**. Use
 **Style** to adjust contrast, color, or opacity. Turn on **Inspect**, then click a
 pixel to sample it. **Details** shows the metadata.
 

@@ -646,6 +646,17 @@ input[type="number"] {
 #demo-scene-control {
   margin-bottom: 12px;
 }
+.scene-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#scene-preview {
+  flex: none;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
 .two-columns {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -659,6 +670,40 @@ input[type="number"] {
 #expression {
   font-family: ui-monospace, monospace;
   font-size: 12px;
+}
+#expression-more-bands {
+  margin-top: 10px;
+  font-size: 12px;
+}
+#expression-more-bands .two-columns {
+  margin-top: 8px;
+}
+.expression-label {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+.expression-help summary {
+  display: block;
+  color: var(--muted);
+  cursor: pointer;
+}
+.expression-help p {
+  position: absolute;
+  inset: auto 0 auto 0;
+  z-index: 1;
+  margin: 4px 0 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 3px 12px #273c3021;
+  font-size: 12px;
+  line-height: 1.5;
+}
+#palette-preview {
+  margin-top: 7px;
 }
 .section-heading {
   display: flex;
