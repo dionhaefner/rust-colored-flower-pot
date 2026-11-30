@@ -2441,6 +2441,7 @@ dependencies = [
  "bytes",
  "crc32fast",
  "ctrlc",
+ "dunce",
  "flate2",
  "futures",
  "libloading",
