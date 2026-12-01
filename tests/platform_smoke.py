@@ -20,6 +20,7 @@ import numpy as np
 import rasterio
 from PIL import Image
 from rasterio.windows import Window
+from wheel_process import stop_cli_server
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -299,12 +300,7 @@ def main():
                 )
                 checks.append("installed-rcfp-cli-http-server-exact")
             finally:
-                server.terminate()
-                try:
-                    server.communicate(timeout=5)
-                except subprocess.TimeoutExpired:
-                    server.kill()
-                    server.communicate()
+                stop_cli_server(server)
     report = {
         "passed": True,
         "checks": checks,

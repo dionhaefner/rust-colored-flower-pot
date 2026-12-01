@@ -35,9 +35,10 @@ def sample_workload():
             for b in (0, 1)
         ]
 
-    manifest = json.loads((ROOT / "tests/fixtures/demo/manifest.json").read_text())
+    reference = ROOT / "tests/fixtures/cloud-demo"
+    manifest = json.loads((reference / "manifest.json").read_text())
     return {
-        "scope": "small bundled crops; deployment smoke only",
+        "scope": "Sentinel-2 demo viewport and preview",
         "stages": [
             {"name": "viewport", "paths": viewport(0)},
             {"name": "pan", "paths": viewport(1)},
@@ -47,7 +48,7 @@ def sample_workload():
         "references": [
             {
                 "path": "/singleband/lagoon/red/preview.png?stretch_range=%5B0%2C3000%5D",
-                "file": str(ROOT / "tests/fixtures/demo/preview.png"),
+                "file": str(reference / "preview.png"),
                 "sha256": manifest["preview_sha256"],
             }
         ],

@@ -85,9 +85,11 @@ def verify(path: Path, version: str | None = None) -> dict[str, object]:
         assert {runtime + "licenses/" + name for name in required_notices} <= files, (
             "native runtime notices missing"
         )
-        assert any(name.startswith("rcfp/_native") for name in files), (
-            "Python extension missing"
-        )
+        is_windows = any(tag.endswith("-win_amd64") for tag in tags)
+        suffix = ".pyd" if is_windows else ".abi3.so"
+        assert {name for name in files if name.startswith("rcfp/_native")} == {
+            f"rcfp/_native{suffix}"
+        }, "unexpected Python extension files"
         assert {
             "rcfp_cli.py",
             "rcfp/_profile.py",

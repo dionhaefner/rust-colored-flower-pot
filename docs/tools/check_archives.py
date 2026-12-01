@@ -93,6 +93,8 @@ def main():
             "tests/demo_contracts.py",
             "tests/fixtures/demo/manifest.json",
             "tests/fixtures/demo/preview.png",
+            "tests/fixtures/cloud-demo/manifest.json",
+            "tests/fixtures/cloud-demo/preview.png",
             "tests/reference/acquire_demo.py",
             "docs/how-to/cloud-test.md",
             "packaging/cloud-test/host.py",

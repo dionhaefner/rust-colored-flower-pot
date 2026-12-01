@@ -75,6 +75,14 @@ fn location(value: &str) -> String {
         }
         return "[redacted location]".into();
     }
+    #[cfg(windows)]
+    if let Some(path) = value.strip_prefix(r"\\?\") {
+        let path = path.split(['?', '#']).next().unwrap_or("");
+        let path = format!(r"\\?\{path}");
+        return dunce::simplified(Path::new(&path))
+            .to_string_lossy()
+            .into_owned();
+    }
     value.split(['?', '#']).next().unwrap_or("").into()
 }
 

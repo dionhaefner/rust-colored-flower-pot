@@ -122,7 +122,7 @@ jobs:
 
     defaults:
       run:
-        shell: bash -el {0}
+        shell: ${{ matrix.id == 'windows-amd64' && 'bash -el {0}' || 'bash' }}
 
     steps:
       - uses: actions/checkout@v4
@@ -144,6 +144,7 @@ jobs:
 
       - name: Install source build requirements
         run: |
+          python -c 'import sys; assert sys.version_info[:2] == (3, 12), sys.executable'
           python -m pip install \
             build==1.3.0 \
             hatchling \
@@ -156,7 +157,7 @@ jobs:
           if [[ "$RUNNER_OS" == macOS ]]; then
             python -m pip install delocate==0.13.0
           else
-            python -m pip install delvewheel==1.13.1
+            python -m pip install delvewheel==1.13.1 pefile==2024.8.26
           fi
 
       - name: Check native notice staging
@@ -195,6 +196,7 @@ jobs:
               build/ci/ci-wheels-raw/*.whl
           else
             delvewheel repair \
+              --ignore-existing \
               --analyze-existing \
               --no-mangle-all \
               -w build/ci/ci-wheels \
@@ -209,13 +211,13 @@ jobs:
             build/ci/ci-wheels-raw/*.whl
 
           PYTHONPATH="$PWD/build/ci/ci-raw-install" python - <<'PYCODE'
+          import sqlite3
+          import ssl
+
           import rcfp
-          try:
-              rcfp.compute_metadata("rcfp-package-check-missing.tif")
-          except rcfp.RcfpError:
-              pass
-          else:
-              raise AssertionError("missing raster unexpectedly opened")
+
+          metadata = rcfp.compute_metadata("tests/fixtures/corpus/red.tif")
+          assert metadata["valid_percentage"] > 0
           PYCODE
 
       - name: Check wheel contents and tag
@@ -259,7 +261,7 @@ jobs:
 
     defaults:
       run:
-        shell: bash -el {0}
+        shell: bash
 
     steps:
       - uses: actions/checkout@v4
@@ -275,6 +277,7 @@ jobs:
 
       - name: Install final wheel with pip and verify runtime
         run: |
+          python -c 'import sys; assert sys.version_info[:2] == tuple(map(int, "${{ matrix.python-version }}".split("."))), sys.executable'
           python -m venv build/ci/ci-wheel-venv
           if [[ "$RUNNER_OS" == Windows ]]; then
             wheel_python=build/ci/ci-wheel-venv/Scripts/python.exe
@@ -290,9 +293,15 @@ jobs:
           done
 
           "$wheel_python" -I \
-            -c "import rcfp; assert rcfp._native.__file__.endswith(('.abi3.so', '.abi3.pyd'))"
+            -c "import rcfp; assert rcfp._native.__file__.endswith(('.abi3.so', '.pyd'))"
           "$wheel_python" -I - <<'PYCODE'
+          import sqlite3
+          import ssl
+
           import rcfp
+
+          metadata = rcfp.compute_metadata("tests/fixtures/corpus/red.tif")
+          assert metadata["valid_percentage"] > 0
           try:
               rcfp.compute_metadata("rcfp-package-check-missing.tif")
           except rcfp.RcfpError:
@@ -326,6 +335,7 @@ jobs:
           fi
 
           "$wheel_python" tests/remote_contracts.py --out build/ci/ci-remote
+          "$wheel_python" docs/tools/generate_reference.py
           "$wheel_python" docs/tools/verify.py --out build/ci/ci-docs-examples
 
           RCFP_COMPAT_PROFILE=terracotta \

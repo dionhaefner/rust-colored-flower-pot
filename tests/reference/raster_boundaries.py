@@ -30,6 +30,9 @@ ROOT = Path(__file__).resolve().parents[2]
 CORPUS = ROOT / "tests/fixtures/corpus"
 METHODS = ("nearest", "linear", "cubic", "average")
 PROFILES = ("native", "terracotta")
+PARTIAL_RGB_BANDS = ("value", "green", "blue")
+PARTIAL_RGB_SIZE = (48, 64)
+PARTIAL_RGB_RANGE = (0, 4000)
 GDAL_TYPES = {
     "uint8": 1,
     "uint16": 2,
@@ -425,6 +428,25 @@ class Native:
         )
 
 
+def aligned_rgb_preview(driver, row):
+    from terracotta import image
+
+    extents = [row["bounds"]]
+    for band in PARTIAL_RGB_BANDS[1:]:
+        with rasterio.open(CORPUS / f"{band}.tif") as source:
+            extents.append(transform_bounds(source.crs, "EPSG:3857", *source.bounds))
+    west, south, east, north = zip(*extents, strict=True)
+    bounds = (min(west), min(south), max(east), max(north))
+    channels = []
+    for band in PARTIAL_RGB_BANDS:
+        array = driver.get_raster_tile(
+            [row["id"], band], tile_bounds=bounds, tile_size=PARTIAL_RGB_SIZE
+        )
+        stretched = image.contrast_stretch(array, PARTIAL_RGB_RANGE, (0, 1))
+        channels.append(image.to_uint8(stretched, lower_bound=0, upper_bound=1))
+    return image.array_to_png(np.ma.stack(channels, axis=-1)).getvalue()
+
+
 def capture_reference(manifest, out):
     import terracotta as tc
     from terracotta.server import create_app
@@ -516,6 +538,10 @@ def capture_reference(manifest, out):
                     },
                 )
                 (out / f"{row['id']}-{kind}.png").write_bytes(response.data)
+                if kind == "partial-rgb":
+                    (out / f"{row['id']}-aligned-rgb.png").write_bytes(
+                        aligned_rgb_preview(driver, row)
+                    )
     write_json(out / "errors.json", errors)
 
 
@@ -548,13 +574,12 @@ def image_requests(row):
                 f"/rgb/{name}/preview.png?"
                 + urlencode(
                     {
-                        "r": "value",
-                        "g": "green",
-                        "b": "blue",
-                        "r_range": "[0,4000]",
-                        "g_range": "[0,4000]",
-                        "b_range": "[0,4000]",
-                        "tile_size": "[48,64]",
+                        **dict(zip("rgb", PARTIAL_RGB_BANDS, strict=True)),
+                        **{
+                            f"{band}_range": json.dumps(PARTIAL_RGB_RANGE)
+                            for band in "rgb"
+                        },
+                        "tile_size": json.dumps(PARTIAL_RGB_SIZE),
                     }
                 ),
             )
@@ -907,10 +932,15 @@ def main():
                         )
                         body = bytes(response[2])
                         (folder / f"{row['id']}-{kind}.png").write_bytes(body)
+                        reference_kind = (
+                            "aligned-rgb"
+                            if profile == "native" and kind == "partial-rgb"
+                            else kind
+                        )
                         a = np.asarray(
-                            Image.open(reference / f"{row['id']}-{kind}.png").convert(
-                                "RGBA"
-                            )
+                            Image.open(
+                                reference / f"{row['id']}-{reference_kind}.png"
+                            ).convert("RGBA")
                         )
                         b = np.asarray(Image.open(io.BytesIO(body)).convert("RGBA"))
                         same_shape = a.shape == b.shape

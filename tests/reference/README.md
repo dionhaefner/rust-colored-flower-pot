@@ -34,6 +34,11 @@ than the larger platform-smoke crop. Acquire it independently with
 Compare its pinned manifest with `tests/fixtures/demo/manifest.json` before
 reviewing any fixture update. RCFP output is never a reference source.
 
+For the cloud deployment preview, pass `--full-source /path/to/s2-red.tif`
+to the same command. It verifies the full Sentinel-2 asset against
+`tests/fixtures/navigation.json` and reproduces the reference in
+`tests/fixtures/cloud-demo/`.
+
 ## Run the gates
 
 Build `target/release/rcfp` and configure its GDAL runtime before HTTP checks.
@@ -71,8 +76,8 @@ The reference's own baseline needs disposable MySQL and PostgreSQL services:
 python tests/reference/upstream.py --reference-python .venv-reference/bin/python --mysql-server root:rcfp-ci@127.0.0.1:3306 --postgresql-server postgres:rcfp-ci@127.0.0.1:5432 --out build/reference-baseline
 ```
 
-This expects 526 passes and two known ANSI logging capture failures out of 528
-cases, with six remote-SQLite mock cases explicitly excluded. Additional failures,
+The baseline runs 528 cases and allows the two known ANSI logging capture cases
+to pass or fail. It excludes six remote-SQLite mock cases. Any other failures,
 errors, skips, or a changed case count fail the baseline. These checks establish
 the reference environment. Their passes are not RCFP product passes. Native S3
 behavior is checked through socket/service tests rather than Python boto mocks.
@@ -121,8 +126,11 @@ the expected out-of-bounds error. Full/sample/chunk metadata are compared with
 the pinned oracle. Deliberate native rotated hull changes use independent affine
 pixel-square geometry. Existing narrow metadata acceptance bounds remain explicit.
 Raw array shape, dtype, mask, and valid values are checked separately, followed
-by exact decoded singleband/compute/RGB and partial-channel RGB images. Native
-transparent-image dimensions use their own documented expectation.
+by exact decoded singleband/compute/RGB and partial-channel RGB images. For native
+partial-channel RGB previews, Rasterio supplies the union of the input extents
+and Terracotta reads each channel on that common Web Mercator grid. The Terracotta
+profile uses the pinned HTTP reference. Native transparent-image dimensions use
+their own documented expectation.
 
 The runner copies the shared library before execution and records its hash,
 source identities, fixture recipes/hashes, oracle identity, per-case arrays,

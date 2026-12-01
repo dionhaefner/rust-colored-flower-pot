@@ -1395,11 +1395,9 @@ def main():
                     expect(page.locator(".leaflet-tile-loaded").first).to_be_visible()
                     page.screenshot(path=str(active_case / "green.png"))
                     select_layer(page, index=2)
-                    keys = json.loads(
-                        page.locator(".layer-row[aria-pressed=true]").get_attribute(
-                            "data-layer-id"
-                        )
-                    )
+                    red_layer = page.locator(".layer-row").nth(2)
+                    expect(red_layer).to_have_attribute("aria-pressed", "true")
+                    keys = json.loads(red_layer.get_attribute("data-layer-id"))
                     with page.expect_response(
                         lambda response: (
                             "/rgb/" in response.url and response.status == 200
@@ -1417,22 +1415,33 @@ def main():
                             float(page.locator(f"#{channel}-{end}").input_value())
                             for end in ("min", "max")
                         ]
-                    page.goto(
-                        view_link(
-                            page,
-                            {"mode": "rgb", "keys": keys[:-1], "params": params},
-                            center=[12.35, 45.45],
-                            zoom=13,
-                        )
+                    link = view_link(
+                        page,
+                        {"mode": "rgb", "keys": keys[:-1], "params": params},
+                        center=[12.35, 45.45],
+                        zoom=13,
                     )
+                    encoded_keys = [quote(key, safe="") for key in keys]
+                    metadata_url = base + "/metadata/" + "/".join(encoded_keys)
+                    tiles_url = base + "/rgb/" + "/".join(encoded_keys[:-1]) + "/13/"
+                    with (
+                        page.expect_response(metadata_url) as restored,
+                        page.expect_response(
+                            lambda response: response.url.startswith(tiles_url)
+                        ) as restored_tile,
+                    ):
+                        page.goto(link)
+                    assert restored.value.status == 200
+                    assert restored_tile.value.status == 200
                     settled(page)
                     expect(page.locator("#mode")).to_have_value("rgb")
                     expect(page.locator(".leaflet-tile-loaded").first).to_be_visible()
                     page.screenshot(path=str(active_case / "rgb.png"))
                     assert not errors and not external
-                    assert all(response["status"] == 200 for response in responses), (
-                        responses
-                    )
+                    failed = [
+                        response for response in responses if response["status"] != 200
+                    ]
+                    assert not failed, failed
                     assert any(
                         "/singleband/" in response["url"] for response in responses
                     )

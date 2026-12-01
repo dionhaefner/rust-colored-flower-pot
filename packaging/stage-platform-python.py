@@ -80,7 +80,12 @@ else:
             ],
             check=True,
         )
-if sys.platform == "darwin":
+if sys.platform == "win32":
+    subprocess.run(
+        [sys.executable, str(ROOT / "packaging/isolate-windows-dlls.py"), str(runtime)],
+        check=True,
+    )
+elif sys.platform == "darwin":
     subprocess.run(
         [sys.executable, str(ROOT / "packaging/prune-runtime-libs.py"), str(runtime)],
         check=True,
@@ -98,7 +103,7 @@ subprocess.run(
 )
 # Compile against the active CPython and the staged Rust import library.
 include = sysconfig.get_paths()["include"]
-suffix = ".abi3.pyd" if sys.platform == "win32" else ".abi3.so"
+suffix = ".pyd" if sys.platform == "win32" else ".abi3.so"
 extension = output / "rcfp" / ("_native" + suffix)
 source = str(ROOT / "python/native.c")
 if sys.platform == "win32":
