@@ -2,6 +2,9 @@ name: Build and test wheels
 
 on:
   workflow_call:
+    inputs:
+      release-version:
+        type: string
   workflow_dispatch:
   pull_request:
   push:
@@ -24,6 +27,8 @@ jobs:
 
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
+    env:
+      SETUPTOOLS_SCM_PRETEND_VERSION: ${{ inputs.release-version }}
 
     steps:
       - uses: actions/checkout@v4
@@ -112,6 +117,8 @@ jobs:
 
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
+    env:
+      SETUPTOOLS_SCM_PRETEND_VERSION: ${{ inputs.release-version }}
 
     defaults:
       run:

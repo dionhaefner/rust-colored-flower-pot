@@ -80,3 +80,13 @@ An owner connects the repository, enables release tags and development previews,
 and chooses the canonical URL in the hosting service. Preserve immutable
 release versions and show the documented package version in the sidebar. Configuring builds
 locally does not itself create an account connection or publish a site.
+
+## Publish the Python package
+
+Tag a commit on `main` as `vMAJOR.MINOR.PATCH` for a final release or
+`vMAJOR.MINOR.PATCH.rcN` for a release candidate. Both tags run the same
+qualification checks and publish the verified wheels and source archive to PyPI
+using the `pypi` environment. A tag such as `v1.0.0.rc1` publishes the package
+version `1.0.0rc1`. The triggering tag determines the package version even when
+the candidate and final tags point to the same commit. To try that specific
+candidate, install it with `python -m pip install rcfp==1.0.0rc1`.

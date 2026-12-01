@@ -3,21 +3,38 @@
 from __future__ import annotations
 
 import argparse
+import email
 import hashlib
 import importlib.util
 import re
 import tarfile
+import tomllib
 from pathlib import Path
+
+
+def release_version(tag: str) -> str:
+    project = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    config = tomllib.loads(project.read_text(encoding="utf-8"))["tool"]["hatch"][
+        "version"
+    ]
+    match = re.fullmatch(config["tag-pattern"], tag)
+    if not match:
+        raise ValueError(f"release tag must be vMAJOR.MINOR.PATCH[.rcN]: {tag}")
+    return match["version"].replace(".rc", "rc")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("directory", type=Path)
+    parser.add_argument(
+        "directory", type=Path, nargs="?", help="omit to print the package version"
+    )
     parser.add_argument("tag")
     args = parser.parse_args()
-    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", args.tag):
-        raise ValueError(f"release tag must be vMAJOR.MINOR.PATCH: {args.tag}")
-    version = args.tag[1:]
+    version = release_version(args.tag)
+    if args.directory is None:
+        print(version)
+        return
+
     distributions = sorted(path for path in args.directory.iterdir() if path.is_file())
     wheels = [path for path in distributions if path.suffix == ".whl"]
     sdists = [path for path in distributions if path.name.endswith(".tar.gz")]
@@ -50,6 +67,7 @@ def main() -> None:
             "python/rcfp/drivers/_store.py",
             "python/rcfp/server/app.py",
             "docs/compatibility.md",
+            "docs/_generated/version.json",
             "docs/native-migration.md",
         }
         if prefix + "setup.py" in names:
@@ -57,6 +75,13 @@ def main() -> None:
         missing = {name for name in required if prefix + name not in names}
         if missing:
             raise ValueError(f"source distribution is incomplete: {sorted(missing)}")
+        package = email.message_from_bytes(
+            archive.extractfile(prefix + "PKG-INFO").read()
+        )
+        if package["Version"] != version:
+            raise ValueError(
+                f"sdist metadata version differs from tag: {package['Version']}"
+            )
     spec = importlib.util.spec_from_file_location(
         "verify_wheel", Path(__file__).with_name("verify-wheel.py")
     )
