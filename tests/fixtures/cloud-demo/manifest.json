@@ -1,0 +1,7 @@
+{
+  "terracotta": "0.10.1",
+  "gdal": "3.10.3",
+  "source_sha256": "816f959cea7b3a15fe904db1fa28ffcd6615c64939f33d9ac759848d80b4fa0c",
+  "preview_sha256": "feefb37f9d1611191523d703cb3866cfbc67de53aedf13daa89608438c42d11d",
+  "attribution": "Contains modified Copernicus Sentinel data 2021"
+}

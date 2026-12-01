@@ -16,18 +16,22 @@ ROOT = Path(__file__).resolve().parents[2]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument(
+        "--full-source", type=Path, help="Use the pinned full Sentinel-2 red asset"
+    )
     args = parser.parse_args()
     assert terracotta.__version__ == "0.10.1"
     assert rasterio.__gdal_version__ == "3.10.3"
-    row = next(
-        row
-        for row in json.loads((ROOT / "docs/examples/data/manifest.json").read_text())[
-            "fixtures"
-        ]
-        if row["id"] == "red"
-    )
-    raster = ROOT / "docs/examples/data" / row["file"]
-    assert hashlib.sha256(raster.read_bytes()).hexdigest() == row["sha256"]
+    if args.full_source:
+        pins = json.loads((ROOT / "tests/fixtures/navigation.json").read_text())
+        row = pins["sources"]["s2-red"]
+        raster = args.full_source.resolve()
+    else:
+        fixtures = json.loads((ROOT / "docs/examples/data/manifest.json").read_text())
+        row = next(row for row in fixtures["fixtures"] if row["id"] == "red")
+        raster = ROOT / "docs/examples/data" / row["file"]
+    with raster.open("rb") as stream:
+        assert hashlib.file_digest(stream, "sha256").hexdigest() == row["sha256"]
     args.out.mkdir(parents=True, exist_ok=False)
     with tempfile.TemporaryDirectory() as temporary:
         database = str(Path(temporary) / "catalog.sqlite")

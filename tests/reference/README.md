@@ -34,6 +34,11 @@ than the larger platform-smoke crop. Acquire it independently with
 Compare its pinned manifest with `tests/fixtures/demo/manifest.json` before
 reviewing any fixture update. RCFP output is never a reference source.
 
+For the cloud deployment preview, pass `--full-source /path/to/s2-red.tif`
+to the same command. It verifies the full Sentinel-2 asset against
+`tests/fixtures/navigation.json` and reproduces the reference in
+`tests/fixtures/cloud-demo/`.
+
 ## Run the gates
 
 Build `target/release/rcfp` and configure its GDAL runtime before HTTP checks.

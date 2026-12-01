@@ -377,13 +377,21 @@ class Contracts(unittest.TestCase):
     def test_package_and_external_http_probe(self):
         out = self.folder()
         archive, manifest, uploads = host.package(self.bundle, None, "test-bucket", out)
-        self.assertEqual(len(uploads), 4)
+        object_keys = [row["object_key"] for row in manifest["fixtures"]]
+        self.assertCountEqual([key for _, key in uploads], object_keys)
+        red = next(
+            row
+            for row in manifest["fixtures"]
+            if (row["scene"], row["band"]) == ("lagoon", "red")
+        )
+        reference = json.loads(
+            (ROOT / "tests/fixtures/cloud-demo/manifest.json").read_text()
+        )
+        self.assertEqual(red["sha256"], reference["source_sha256"])
         original = host.digest(out / "catalog.sqlite")
         with sqlite3.connect(out / "catalog.sqlite") as connection:
             paths = [row[0] for row in connection.execute("SELECT path FROM datasets")]
-        self.assertTrue(
-            all(path.startswith("s3://test-bucket/rasters/") for path in paths)
-        )
+        self.assertCountEqual(paths, [f"s3://test-bucket/{key}" for key in object_keys])
         self.assertEqual(manifest["catalog_sha256"], original)
         expanded = out / "expanded"
         expanded.mkdir()
@@ -491,12 +499,6 @@ class Contracts(unittest.TestCase):
         original_dir = out / "original"
         manifest = prepare.prepare(self.bundle / "bin/rcfp", original_dir)
         database = original_dir / "catalog.sqlite"
-        with sqlite3.connect(database) as connection:
-            for row in manifest["fixtures"]:
-                connection.execute(
-                    "UPDATE datasets SET path=? WHERE band=?",
-                    (str(original_dir / "data" / row["file"]), row["id"]),
-                )
         before = host.digest(database)
         prepared = out / "prepared"
         prepared.mkdir()
@@ -504,10 +506,16 @@ class Contracts(unittest.TestCase):
             self.bundle, database, "test-bucket", prepared
         )
         self.assertEqual(host.digest(database), before)
-        self.assertEqual(len(uploads), 4)
-        self.assertEqual(
-            {row["sha256"] for row in packaged["fixtures"]},
-            {row["sha256"] for row in manifest["fixtures"]},
+        self.assertCountEqual(
+            uploads,
+            [
+                (original_dir / "data" / row["file"], row["object_key"])
+                for row in manifest["fixtures"]
+            ],
+        )
+        self.assertCountEqual(
+            [row["sha256"] for row in packaged["fixtures"]],
+            [row["sha256"] for row in manifest["fixtures"]],
         )
 
 
