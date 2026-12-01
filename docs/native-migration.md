@@ -97,6 +97,12 @@ continues returning its default dimensions. Zero-valued singleband pixels, RGB
 black-key transparency, partial channel masks, and color-transform ordering keep
 their existing representation.
 
+Native RGB tiles retain coverage when only some channels intersect the tile.
+Missing channels contribute zero, and RGB previews align inputs with different
+footprints on a common grid. Native Web Mercator tiles can draw rasters across
+the antimeridian.
+Terracotta-compatible requests retain the reference coverage behavior.
+
 New native metadata has correct entirely negative chunk maxima and affine
 validity hulls for rotated grids in full, sampled, and chunked modes. Existing
 stored metadata stays as it was. To adopt these corrections, back up the catalog

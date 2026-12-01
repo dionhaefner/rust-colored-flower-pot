@@ -169,7 +169,8 @@ overload 503 and raster deadlines 504. Active GDAL jobs continue after a deadlin
 Body, admission and worker bounds apply as for the other native interfaces.
 `/swagger.json` documents the native routes. Compatibility-mode specifications
 retain their existing contract. Stored default channels also appear through regular keyed discovery as
-`layer,observation,channel` datasets. The explicit layer routes retain arbitrary
+`layer,observation,channel` datasets. A keyed channel's map extent covers its
+referenced assets for that observation. The explicit layer routes retain arbitrary
 grids, overlap and coverage settings.
 
 CLI administration includes `layers create|list DATABASE`,

@@ -7,7 +7,12 @@ use crate::{
 };
 use serde_json::{Value, json};
 use sha2::Digest;
-use std::{cell::RefCell, collections::BTreeMap, path::PathBuf, sync::Arc};
+use std::{
+    cell::RefCell,
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+    sync::Arc,
+};
 
 pub(crate) mod dataset;
 pub(crate) mod plan;
@@ -369,15 +374,33 @@ impl Catalog {
                 let Some(channel) = spec.channels.get(i).cloned() else {
                     return Ok(None);
                 };
+                let defaults = json!({"stretch":channel.stretch,"categories":channel.categories});
+                let operands = crate::expressions::operand_names(&channel.expression)?;
+                // Constant expressions still need a binding to supply their grid shape.
+                if !operands.is_empty() {
+                    spec.bindings.retain(|name, _| operands.contains(name));
+                }
                 spec.channels = vec![channel];
-                let bounds = crate::raster::Gdal::load()?.asset_map_bounds(
-                    &layer.observations[0]
-                        .assets
+                let bounds = {
+                    let assets = &layer.observations[0].assets;
+                    let paths = spec
+                        .bindings
                         .values()
-                        .next()
-                        .ok_or("layer has no assets")?
-                        .location,
-                )?;
+                        .map(|binding| {
+                            assets
+                                .get(&binding.asset)
+                                .map(|asset| &asset.location)
+                                .ok_or_else(|| format!("unknown asset '{}'", binding.asset))
+                        })
+                        .collect::<Result<BTreeSet<_>>>()?;
+                    let gdal = crate::raster::Gdal::load()?;
+                    let mut footprints = paths.into_iter().map(|path| gdal.asset_map_bounds(path));
+                    let first = footprints.next().ok_or("channel has no assets")??;
+                    footprints.try_fold(first, |[west, south, east, north], footprint| {
+                        let [w, s, e, n] = footprint?;
+                        Ok::<_, String>([west.min(w), south.min(s), east.max(e), north.max(n)])
+                    })?
+                };
                 let source = Source {
                     path: PathBuf::new(),
                     plan: Some(Plan::Layer { layer, spec }),
@@ -391,6 +414,7 @@ impl Catalog {
                     .map(|(k, v)| (k.to_string(), v.clone()))
                     .collect();
                 m.metadata["revision"] = json!(source.identity());
+                m.metadata["defaults"] = defaults;
                 Ok(Some((
                     Dataset {
                         keys: keys.to_vec(),

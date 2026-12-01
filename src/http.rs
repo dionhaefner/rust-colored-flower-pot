@@ -1029,9 +1029,8 @@ impl Application {
             parameters,
             [(dataset.path.as_path(), &metadata)],
         );
-        let bounds = if let Some((_, bounds)) = grid {
-            Some(bounds)
-        } else if components.len() == key_count + 1 {
+        let legacy = crate::compatibility::CompatibilityProfile::current().is_terracotta();
+        let bounds = if components.len() == key_count + 1 {
             if components[key_count] != "preview.png" {
                 return Err("invalid singleband preview route".into());
             }
@@ -1047,10 +1046,23 @@ impl Application {
                 .trim_end_matches(".png")
                 .parse::<f64>()
                 .map_err(|_| "invalid tile y".to_string())?;
-            if !raster::tile_exists(metadata.bounds, x, y, z) {
+            let bounds = if let Some((grid, bounds)) = grid {
+                Some(
+                    if grid.matrix == Some(crate::tile_matrix::TileMatrixSet::WebMercatorQuad) {
+                        raster::native_tile_x(metadata.bounds, x, y, z)
+                            .filter(|&column| column != x)
+                            .map_or(bounds, |column| raster::mercator_tile_bounds(column, y, z))
+                    } else {
+                        bounds
+                    },
+                )
+            } else {
+                xyz_render_bounds(metadata.bounds, x, y, z, legacy)
+            };
+            if bounds.is_none() {
                 return Ok(render_identity(self.empty_tile(parameters, false)?, &key));
             }
-            Some(raster::mercator_tile_bounds(x, y, z))
+            bounds
         };
         let operations = parameters
             .get("color_transform")
@@ -1061,12 +1073,13 @@ impl Application {
             .get("colormap")
             .map(String::as_str)
             .or_else(|| metadata.metadata["defaults"]["colormap"].as_str());
-        if let Some(other) = colormap {
-            if !self.palettes.0.contains_key(other) && other != "explicit" {
-                return Err(format!("Encountered invalid color map {other}"));
-            }
+        if let Some(other) = colormap
+            && !self.palettes.0.contains_key(other)
+            && other != "explicit"
+        {
+            return Err(format!("Encountered invalid color map {other}"));
         }
-        let explicit = parameters
+        let mut explicit = parameters
             .get("explicit_color_map")
             .map(|value| parse_palette(value))
             .transpose()?;
@@ -1075,6 +1088,21 @@ impl Application {
         }
         if colormap != Some("explicit") && explicit.is_some() {
             return Err("explicit_color_map can only be given for colormap=explicit".into());
+        }
+        if colormap.is_none() {
+            let categories = metadata.metadata["defaults"]["categories"].as_array();
+            if let Some(categories) = categories.filter(|values| !values.is_empty()) {
+                explicit = Some(
+                    categories
+                        .iter()
+                        .map(|entry| {
+                            let category: crate::layers::Category =
+                                serde_json::from_value(entry.clone()).map_err(|e| e.to_string())?;
+                            Ok((category.value, category.color))
+                        })
+                        .collect::<Result<Vec<_>>>()?,
+                );
+            }
         }
         let preserve_values = explicit.is_some();
         let band = source_band(parameters, "band", "stretch_range")?;
@@ -1241,7 +1269,8 @@ impl Application {
             parameters,
             paths.iter().zip(&metadata).map(|(p, m)| (p.as_path(), m)),
         );
-        let tile_bounds = if preview {
+        let legacy = crate::compatibility::CompatibilityProfile::current().is_terracotta();
+        let tile_bounds: Option<[_; 3]> = if preview {
             None
         } else {
             let z = components[some_key_count]
@@ -1254,25 +1283,26 @@ impl Application {
                 .trim_end_matches(".png")
                 .parse::<f64>()
                 .map_err(|_| "invalid tile y".to_string())?;
-            if metadata
-                .iter()
-                .any(|item| !raster::tile_exists(item.bounds, x, y, z))
-            {
+            let bounds =
+                std::array::from_fn(|i| xyz_render_bounds(metadata[i].bounds, x, y, z, legacy));
+            if bounds.iter().all(Option::is_none) || legacy && bounds.iter().any(Option::is_none) {
                 return Ok(render_identity(self.empty_tile(parameters, true)?, &key));
             }
-            Some(raster::mercator_tile_bounds(x, y, z))
+            Some(bounds)
         };
-        let preview_grid = if preview && sources.iter().any(|source| source.mapped()) {
+        let preview_grid = if preview
+            && !legacy
+            && (sources.iter().any(|source| source.mapped())
+                || metadata
+                    .windows(2)
+                    .any(|pair| pair[0].bounds != pair[1].bounds))
+        {
             Some(shared_bounds(sources.iter())?)
         } else {
             None
         };
-        let channel_bounds = metadata
-            .iter()
-            // None independently frames each source inside the raster reader,
-            // including different RGB extents and antimeridian wrapping.
-            .map(|_| tile_bounds.or(preview_grid))
-            .collect::<Vec<_>>();
+        // A compatibility preview independently frames each source.
+        let channel_bounds = tile_bounds.unwrap_or([preview_grid; 3]);
         let bands = channel_names
             .iter()
             .map(|name| {
@@ -1301,7 +1331,7 @@ impl Application {
             ranges.push(range);
         }
 
-        if tile_bounds.is_none() && bands.iter().any(|&band| band != 1) {
+        if preview && bands.iter().any(|&band| band != 1) {
             return Err("source band selectors are supported on tiles".into());
         }
         let remote = sources.iter().any(crate::catalog::Source::remote);
@@ -1309,11 +1339,27 @@ impl Application {
             for (source, band) in sources.iter().zip(&bands) {
                 source.validate(*band)?;
             }
-            let channels = if sources.iter().any(|source| source.mapped()) {
+            let missing = |i: usize| !preview && channel_bounds[i].is_none();
+            let blank = || {
+                let [height, width] = size;
+                std::sync::Arc::new(Raster {
+                    data_type: 1,
+                    width,
+                    height,
+                    values: vec![0.; width * height],
+                    mask: vec![true; width * height],
+                })
+            };
+            let channels = if sources.iter().any(|source| source.mapped())
+                || tile_bounds.is_some_and(|bounds| bounds.iter().any(Option::is_none))
+            {
                 sources
                     .iter()
                     .enumerate()
                     .map(|(i, source)| {
+                        if missing(i) {
+                            return Ok(blank());
+                        }
                         source.read(
                             &self.executor,
                             ReadRequest {
@@ -1582,13 +1628,16 @@ impl Application {
                     store.descriptor(&keys)?.ok_or("No dataset found")?;
                 descriptors.push((dataset.path, metadata.clone()));
                 let bounds = if let Some((x, y, z)) = xyz {
-                    if !raster::tile_exists(metadata.bounds, x, y, z) {
-                        if crate::compatibility::CompatibilityProfile::current().is_terracotta() {
+                    let legacy =
+                        crate::compatibility::CompatibilityProfile::current().is_terracotta();
+                    let bounds = xyz_render_bounds(metadata.bounds, x, y, z, legacy);
+                    if bounds.is_none() {
+                        if legacy {
                             return self.empty_tile(parameters, false);
                         }
                         outside = true;
                     }
-                    Some(raster::mercator_tile_bounds(x, y, z))
+                    bounds
                 } else {
                     None
                 };
@@ -2265,6 +2314,15 @@ pub(crate) fn safe_method(method: &str) -> &'static str {
 fn default_range(metadata: &Metadata) -> [f64; 2] {
     serde_json::from_value(metadata.metadata["defaults"]["stretch"].clone())
         .unwrap_or(metadata.range)
+}
+
+fn xyz_render_bounds(bounds: [f64; 4], x: f64, y: f64, z: u32, legacy: bool) -> Option<[f64; 4]> {
+    let column = if legacy {
+        raster::tile_exists(bounds, x, y, z).then_some(x)
+    } else {
+        raster::native_tile_x(bounds, x, y, z)
+    }?;
+    Some(raster::mercator_tile_bounds(column, y, z))
 }
 
 fn shared_bounds<'a>(

@@ -1,7 +1,7 @@
 //! Restricted Python expression grammar compiled to bounded postfix instructions.
 //! No interpreter, arbitrary calls, attribute access, or executable user code.
 use crate::{Result, raster::Raster};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -267,12 +267,7 @@ pub(crate) fn evaluate_typed(input: &str, operands: &BTreeMap<String, &Raster>) 
     evaluate_inner(input, operands, true)
 }
 
-fn evaluate_inner(
-    input: &str,
-    operands: &BTreeMap<String, &Raster>,
-    typed: bool,
-) -> Result<Raster> {
-    let _timer = crate::telemetry::timer(crate::telemetry::Stage::Coloring);
+fn compile(input: &str) -> Result<Vec<Instruction>> {
     let mut parser = Parser {
         tokens: tokenize(input)?,
         pos: 0,
@@ -288,11 +283,31 @@ fn evaluate_inner(
         };
         return Err(error.into());
     }
-    for op in &parser.code {
-        if let Instruction::Variable(name) = op {
-            if !operands.contains_key(name) {
-                return Err(format!("unrecognized name '{name}' in expression"));
-            }
+    Ok(parser.code)
+}
+
+pub(crate) fn operand_names(input: &str) -> Result<BTreeSet<String>> {
+    Ok(compile(input)?
+        .into_iter()
+        .filter_map(|instruction| match instruction {
+            Instruction::Variable(name) => Some(name),
+            _ => None,
+        })
+        .collect())
+}
+
+fn evaluate_inner(
+    input: &str,
+    operands: &BTreeMap<String, &Raster>,
+    typed: bool,
+) -> Result<Raster> {
+    let _timer = crate::telemetry::timer(crate::telemetry::Stage::Coloring);
+    let code = compile(input)?;
+    for op in &code {
+        if let Instruction::Variable(name) = op
+            && !operands.contains_key(name)
+        {
+            return Err(format!("unrecognized name '{name}' in expression"));
         }
     }
     let first = operands.values().next();
@@ -310,14 +325,14 @@ fn evaluate_inner(
         values: Vec::with_capacity(width * height),
         mask: Vec::with_capacity(width * height),
     };
-    let mut stack = Vec::<Cell>::with_capacity(parser.code.len());
+    let mut stack = Vec::<Cell>::with_capacity(code.len());
     let start = Instant::now();
     for i in 0..width * height {
         if i % 1024 == 0 && start.elapsed() > Duration::from_secs(10) {
             return Err("timeout during pattern evaluation".into());
         }
         stack.clear();
-        for op in &parser.code {
+        for op in &code {
             match op {
                 Instruction::Constant(c) => stack.push(*c),
                 Instruction::Variable(name) => {

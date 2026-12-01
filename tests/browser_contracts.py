@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
+import copy
 import functools
 import hashlib
+import io
 import json
+import math
 import os
+import re
 import runpy
 import socket
+import sqlite3
 import subprocess
 import threading
 import time
@@ -17,7 +23,9 @@ import urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
+from xml.sax.saxutils import escape
 
+from PIL import Image
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import expect, sync_playwright
 from viewer_helpers import select_layer, settled, share_view, style_tab
@@ -171,6 +179,329 @@ def hosted_terracotta(playwright, binary, database, out, reference_python):
             server.shutdown()
             server.server_close()
             thread.join(timeout=10)
+
+
+def general_catalogs(browser, binary, out):
+    @contextlib.contextmanager
+    def explorer(*source):
+        port, _ = ports()
+        address = f"127.0.0.1:{port}"
+        origin = f"http://{address}"
+        with (out / f"general-{port}.log").open("w") as log:
+            process = subprocess.Popen(
+                [str(binary), "serve", *map(str, source), "--bind", address],
+                stdout=log,
+                stderr=log,
+            )
+            page = browser.new_page(viewport={"width": 1200, "height": 850})
+            try:
+                ready(origin + "/keys", process)
+                page.route(
+                    "**/*",
+                    lambda route: (
+                        route.continue_()
+                        if route.request.url.startswith(origin + "/")
+                        else route.abort()
+                    ),
+                )
+                yield page, origin
+            finally:
+                page.close()
+                process.terminate()
+                process.wait(timeout=10)
+
+    def create(path, keys, native=False):
+        operation(
+            binary,
+            out,
+            {
+                "operation": "create",
+                "path": str(path),
+                "keys": [{"key": key, "description": ""} for key in keys],
+                "format": "native" if native else "terracotta",
+            },
+        )
+
+    def insert(path, keys, raster, **options):
+        operation(
+            binary,
+            out,
+            {
+                "operation": "insert",
+                "path": str(path),
+                "keys": keys,
+                "raster": str(raster),
+                **options,
+            },
+        )
+
+    def image(address):
+        with urllib.request.urlopen(address, timeout=10) as response:
+            return Image.open(io.BytesIO(response.read())).convert("RGBA")
+
+    checks = []
+    archive = out / "archive.sqlite"
+    create(archive, ["collection", "date", "band"])
+    with sqlite3.connect(archive) as conn:
+        conn.executemany(
+            "INSERT INTO datasets (collection,date,band,path) VALUES (?,?,?,?)",
+            (
+                ("archive", f"{i:06}", "red", str(CORPUS / "red.tif"))
+                for i in range(100000)
+            ),
+        )
+        conn.execute(
+            "INSERT INTO datasets VALUES (?,?,?,?)",
+            (".", "000000", "red", str(CORPUS / "red.tif")),
+        )
+    with explorer("-d", archive) as (page, origin):
+        pages = []
+        page.on(
+            "request",
+            lambda request: (
+                pages.append(request.url) if "/datasets?" in request.url else None
+            ),
+        )
+        page.goto(origin + "/explore/")
+        settled(page)
+        assert len(pages) <= 2 and all("page=0" in url for url in pages), pages
+        expect(page.locator(".layer-row")).to_have_count(30)
+        expect(page.locator("#search-summary")).to_contain_text(
+            "keys that cannot be opened"
+        )
+        page.get_by_label("Search layers").fill("001100")
+        page.get_by_role("button", name="Search more layers").click()
+        page.get_by_role("button", name="archive / 001100 / red").click()
+        expect(page.locator("#status")).to_have_text("archive / 001100 / red")
+        assert any("page=1" in url for url in pages)
+        preview = page.locator("#image-url")
+        previous = preview.get_attribute("href")
+        with page.expect_response(
+            lambda response: (
+                urlsplit(response.url).path == "/metadata/archive/001100/red"
+            )
+        ):
+            page.locator("#refresh").click()
+        settled(page)
+        expect(preview).to_have_attribute("href", previous)
+        expect(page.get_by_label("Search layers")).to_have_value("001100")
+        expect(
+            page.get_by_role("button", name="archive / 001100 / red")
+        ).to_have_attribute("aria-pressed", "true")
+    checks.append("large-catalog-first-page-and-later-hit-with-unaddressable-key")
+    checks.append("refresh-preserves-a-selection-beyond-the-first-page")
+
+    item = json.loads(
+        (ROOT / "docs/examples/data/lagoon-multispectral-stac.json").read_text()
+    )
+    for asset in item["assets"].values():
+        asset["href"] = str(CORPUS / asset["href"])
+    newer = copy.deepcopy(item)
+    newer["id"] = "next-acquisition"
+    newer["properties"]["datetime"] = "2021-07-01T10:00:00Z"
+    del newer["assets"]["blue"]
+    stac = out / "sparse-stac.json"
+    stac.write_text(
+        json.dumps(
+            {"type": "FeatureCollection", "features": [item, newer], "links": []}
+        )
+    )
+    with explorer("--stac-item", stac) as (page, origin):
+        page.goto(origin + "/explore/")
+        settled(page)
+        select_layer(page, label="sentinel / 2021-06-29T10:00:00Z / lagoon / red")
+        expect(page.locator("#status")).to_contain_text("lagoon / red")
+        page.get_by_label("Display mode", exact=True).select_option("rgb")
+        preview = page.locator("#image-url")
+        expect(preview).to_have_attribute("href", re.compile("/rgb/"))
+        prior = preview.get_attribute("href")
+        page.get_by_label("Observation key").select_option("datetime")
+        page.get_by_label("Time", exact=True).select_option("2021-07-01T10:00:00Z")
+        expect(page.locator("#status")).to_contain_text("missing blue")
+        expect(page.locator("#b")).to_have_value("blue")
+        expect(preview).to_have_attribute("href", prior)
+        page.get_by_label("Display mode", exact=True).select_option("singleband")
+        expect(preview).to_have_attribute("href", re.compile("/singleband/"))
+        page.get_by_label("Time", exact=True).select_option("2021-07-01T10:00:00Z")
+        expect(page.locator("#status")).to_contain_text("next-acquisition / red")
+
+        select_layer(page, label="sentinel / 2021-06-29T10:00:00Z / lagoon / blue")
+        expect(page.locator("#status")).to_contain_text("lagoon / blue")
+        expect(page.locator("#time-controls")).to_be_hidden()
+        page.get_by_label("Display mode", exact=True).select_option("rgb")
+        page.locator("#b").select_option("nir")
+        expect(preview).to_have_attribute("href", re.compile("/rgb/.*b=nir"))
+        page.get_by_label("Observation key").select_option("datetime")
+        page.get_by_label("Time", exact=True).select_option("2021-07-01T10:00:00Z")
+        expect(preview).to_have_attribute(
+            "href", re.compile("/rgb/.*next-acquisition.*b=nir")
+        )
+        expect(page.get_by_label("Time", exact=True)).to_have_value(
+            "2021-07-01T10:00:00Z"
+        )
+    checks.append("stac-observations-keep-required-composite-bands")
+    checks.append("rgb-observations-without-the-original-band")
+
+    keyed = out / "wild-keyed.sqlite"
+    create(keyed, ["scene", "band"], native=True)
+    insert(
+        keyed,
+        ["style", "classes"],
+        CORPUS / "classes.tif",
+        style={"stretch": [0, 100], "colormap": "viridis"},
+    )
+    for channel, raster in [("red", "red"), ("green", "green"), ("blue", "elevation")]:
+        insert(keyed, ["mixed", channel], CORPUS / (raster + ".tif"))
+    vrt = out / "antimeridian.vrt"
+    # Keep the pinned class values and alter only the affine grid across 180 degrees.
+    vrt.write_text(f"""<VRTDataset rasterXSize="512" rasterYSize="512">
+<SRS>EPSG:4326</SRS><GeoTransform>179.5, 0.001953125, 0, 45.5, 0, -0.0000833333333333</GeoTransform>
+<VRTRasterBand dataType="Byte" band="1"><SimpleSource>
+<SourceFilename>{escape((CORPUS / "classes.tif").as_posix())}</SourceFilename>
+<SourceBand>1</SourceBand></SimpleSource></VRTRasterBand></VRTDataset>""")
+    insert(keyed, ["crossing", "data"], vrt, style={"stretch": [0, 100]})
+    with explorer("-d", keyed) as (page, origin):
+        page.goto(origin + "/explore/")
+        settled(page)
+        preview = page.locator("#image-url")
+        select_layer(page, label="style / classes")
+        expect(page.locator("#status")).to_have_text("style / classes")
+        styled = preview.get_attribute("href")
+        actual = image(styled)
+        default = image(origin + "/singleband/style/classes/preview.png")
+        assert actual.size == default.size and actual.tobytes() == default.tobytes()
+        expect(page.locator("#colormap summary span").first).to_have_text("Viridis")
+        page.route("**/singleband/mixed/red/**", lambda route: route.abort())
+        select_layer(page, label="mixed / red")
+        expect(page.locator("#status")).to_contain_text("Still showing style / classes")
+        expect(preview).to_have_attribute("href", styled)
+        assert (
+            json.loads(page.locator("#metadata").text_content())["keys"]["scene"]
+            == "style"
+        )
+        page.unroute("**/singleband/mixed/red/**")
+
+        select_layer(page, label="mixed / red")
+        expect(page.locator("#status")).to_have_text("mixed / red")
+        page.get_by_label("Display mode", exact=True).select_option("rgb")
+        expect(preview).to_have_attribute("href", re.compile("/rgb/"))
+        z = 14
+        params = urlsplit(preview.get_attribute("href")).query
+        for lng, lat, missing in ((12.35, 45.46, "B"), (12.21, 46.58, "RG")):
+            x = int((lng + 180) / 360 * 2**z)
+            y = int(
+                (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) * 2 ** (z - 1)
+            )
+            tile = image(f"{origin}/rgb/mixed/{z}/{x}/{y}.png?{params}")
+            assert tile.getchannel("A").getbbox(), (lng, lat)
+            assert all(
+                tile.getchannel(channel).getextrema() == (0, 0) for channel in missing
+            )
+
+        urls = []
+        page.on(
+            "response",
+            lambda response: (
+                urls.append(response.url)
+                if "/singleband/crossing/data/" in response.url and response.ok
+                else None
+            ),
+        )
+        select_layer(page, label="crossing / data")
+        expect(page.locator("#status")).to_have_text("crossing / data")
+        assert any(
+            "/0/" in urlsplit(url).path.removeprefix("/singleband/crossing/data/")
+            for url in urls
+        )
+        lat = math.radians(45.47)
+        y = int((1 - math.asinh(math.tan(lat)) / math.pi) * 2**8)
+        for x in (0, 511):
+            tile = image(f"{origin}/singleband/crossing/data/9/{x}/{y}.png")
+            assert tile.getchannel("A").getbbox(), x
+        dataset_id = "k-" + b'["crossing","data"]'.hex()
+        point_url = f"{origin}/point/{dataset_id}?lon=-179.75&lat=45.47"
+        with urllib.request.urlopen(point_url, timeout=10) as response:
+            assert json.load(response)["valid"]
+    checks.extend(
+        (
+            "stored-style-and-failed-layer-state",
+            "partial-rgb-coverage",
+            "antimeridian-tiles-and-point",
+        )
+    )
+
+    advanced = out / "wild-advanced.sqlite"
+    operation(binary, out, {"operation": "layer_create", "path": str(advanced)})
+    classes = [
+        {"value": 10, "color": [0, 128, 0, 255]},
+        {"value": 80, "color": [0, 0, 255, 255]},
+    ]
+    w, s, e, n = [12.2916666667, 45.4406666667, 12.3343333333, 45.4833333333]
+    operation(
+        binary,
+        out,
+        {
+            "operation": "layer_put",
+            "path": str(advanced),
+            "id": "worldcover",
+            "layer": {
+                "observations": [
+                    {
+                        "id": "image",
+                        "assets": {
+                            "a_unused": {
+                                "location": str(CORPUS / "elevation.tif"),
+                            },
+                            "cover": {
+                                "location": str(CORPUS / "classes.tif"),
+                                "categorical_bands": [1],
+                            },
+                        },
+                    }
+                ],
+                "overlap": "first_valid",
+                "default_render": {
+                    "bindings": {
+                        "extra": {"asset": "a_unused", "band": 1},
+                        "cover": {"asset": "cover", "band": 1},
+                    },
+                    "values": "raw",
+                    "coverage": "any_valid",
+                    "encoding": "png",
+                    "channels": [
+                        {"expression": "cover", "stretch": None, "categories": classes}
+                    ],
+                    "grid": {
+                        "crs": "EPSG:3857",
+                        "size": [256, 256],
+                        "resampling": "nearest",
+                        "bounds": [
+                            math.radians(w) * 6378137,
+                            math.asinh(math.tan(math.radians(s))) * 6378137,
+                            math.radians(e) * 6378137,
+                            math.asinh(math.tan(math.radians(n))) * 6378137,
+                        ],
+                    },
+                },
+            },
+        },
+    )
+    with explorer("-d", advanced) as (page, origin):
+        page.goto(origin + "/explore/")
+        settled(page)
+        expect(page.locator("#legend li")).to_have_text(["10", "80"])
+        rendered = image(page.locator("#image-url").get_attribute("href"))
+        assert {color for _, color in rendered.getcolors(256) if color[3]} == {
+            tuple(category["color"]) for category in classes
+        }
+        bounds = json.loads(page.locator("#metadata").text_content())["bounds"]
+        assert all(
+            abs(actual - expected) < 1e-6
+            for actual, expected in zip(bounds, (w, s, e, n), strict=True)
+        )
+    checks.append("advanced-categorical-tiles-and-legend")
+    checks.append("advanced-channel-bounds-use-referenced-assets")
+    return checks
 
 
 def main() -> None:
@@ -909,6 +1240,12 @@ def main() -> None:
                     ],
                 }
             )
+        reports.append(
+            {
+                "profile": "general-catalogs",
+                "checks": general_catalogs(browser, binary, out),
+            }
+        )
         report = {
             "passed": True,
             "browser": browser.version,
@@ -917,7 +1254,7 @@ def main() -> None:
             "profiles": reports,
             "exclusions": [
                 "External provider basemaps, tokens and WAN",
-                "Source-cell point queries, covered separately by native_services.py",
+                "Full source-cell contract matrix, covered by native_services.py",
                 "True temporal acquisition correctness; labels reuse a pinned raster",
             ],
             "skipped": []

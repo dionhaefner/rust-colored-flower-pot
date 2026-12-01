@@ -4,8 +4,6 @@ import {
   createState,
   encodeState,
   restoreState,
-  temporalValues,
-  selectTime,
   inspectImage,
 } from "./sdk/index.js";
 import { leafletLayer } from "./sdk/integrations.js";
@@ -28,24 +26,30 @@ L.control.scale({ imperial: false }).addTo(map);
 const rendering = new LatestRequest(),
   inspection = new LatestRequest(),
   restoring = new LatestRequest(),
-  channelRequest = new LatestRequest();
+  channelRequest = new LatestRequest(),
+  observationRequest = new LatestRequest();
 const mobile = matchMedia("(max-width: 700px)");
 const channelKeys = ["r", "g", "b"];
 const expressionKeys = ["v1", "v2", "v3", "v4", "v5"];
 let discovery,
   selected,
-  metadata,
+  displayedLayer,
+  renderedBounds,
   layerMetadata,
+  relatedBands = [],
+  observationChoices = [],
   appliedExpression,
   active,
   tiles,
   pendingTiles,
+  pendingFit,
   nativeIds,
   nativeBlob,
   nativeUrl,
   rasterCredit,
   marker;
 const channelMetadata = new Map();
+let inputMetadata = new Map();
 let sourceRevision =
     pageUrl.searchParams.get("source-revision") ||
     document.body.dataset.sourceRevision,
@@ -56,6 +60,7 @@ let sourceRevision =
   loadingSelection = false,
   loadingChannels = false,
   inspecting = false;
+const datasetPageSize = 1000;
 const number = (value) =>
   Number.isFinite(value)
     ? new Intl.NumberFormat(undefined, { maximumSignificantDigits: 7 }).format(
@@ -69,14 +74,14 @@ const coordinate = (point) => ({
 
 function status(
   message,
-  { error = false, loading = false, transient = false } = {},
+  { error = false, loading = false, transient = false, retry = error } = {},
 ) {
   clearTimeout(noticeTimer);
   $("status").textContent = message;
   $("notice").hidden = false;
   $("notice").dataset.error = error;
   $("notice").dataset.loading = loading;
-  $("retry").hidden = !error;
+  $("retry").hidden = !retry;
   if (transient)
     noticeTimer = setTimeout(() => {
       $("notice").hidden = true;
@@ -249,24 +254,96 @@ function layers() {
     ? nativeIds.map((id) => ({ id, title: id, keys: [id] }))
     : discovery?.layers || [];
 }
-function listLayers() {
-  const focused = document.activeElement?.dataset.layerId;
-  const terms = $("layer-search")
+function datasetLayer(keys, definitions = discovery.keys) {
+  if (keys.some((key) => typeof key !== "string"))
+    throw new Error("Invalid dataset discovery response.");
+  if (keys.some((key) => !key || key === "." || key === "..")) return;
+  return {
+    id: JSON.stringify(keys),
+    title: keys.join(" / "),
+    keys,
+    values: Object.fromEntries(definitions.map(({ key }, i) => [key, keys[i]])),
+  };
+}
+async function datasetPage(options) {
+  const definitions = discovery.keys;
+  const { datasets } = await client.datasets(options);
+  if (!Array.isArray(datasets))
+    throw new Error("Invalid dataset discovery response.");
+  return {
+    rows: datasets.length,
+    layers: datasets
+      .map((row) =>
+        datasetLayer(
+          definitions.map(({ key }) => row[key]),
+          definitions,
+        ),
+      )
+      .filter(Boolean),
+  };
+}
+function rememberLayer(layer) {
+  if (discovery.ids.has(layer.id)) return;
+  discovery.ids.add(layer.id);
+  discovery.layers.push(layer);
+}
+async function moreDatasets() {
+  const catalog = discovery;
+  if (!catalog?.more || catalog.loading) return;
+  catalog.loading = true;
+  listLayers();
+  try {
+    const result = await datasetPage({
+      page: catalog.page,
+      limit: datasetPageSize,
+    });
+    if (catalog !== discovery) return;
+    catalog.page++;
+    catalog.more = result.rows === datasetPageSize;
+    catalog.skipped += result.rows - result.layers.length;
+    for (const layer of result.layers) rememberLayer(layer);
+  } finally {
+    catalog.loading = false;
+    if (catalog === discovery) listLayers();
+  }
+}
+function searchTerms() {
+  return $("layer-search")
     .value.trim()
     .toLocaleLowerCase()
     .split(/\s+/)
     .filter(Boolean);
-  const scene = demo ? scenePicker.value : "";
-  const found = layers().filter(
+}
+function matchingLayers(terms, scene = demo ? scenePicker.value : "") {
+  return layers().filter(
     (layer) =>
       (!scene || layer.keys[0] === scene) &&
       terms.every((term) => layer.title.toLocaleLowerCase().includes(term)),
   );
-  $("search-summary").textContent = terms.length
-    ? `${found.length} matching ${found.length === 1 ? "layer" : "layers"}`
-    : "";
-  $("no-results").hidden = found.length > 0 || !terms.length;
-  $("more-layers").hidden = found.length <= shown;
+}
+function listLayers() {
+  const focused = document.activeElement?.dataset.layerId;
+  const terms = searchTerms();
+  const scene = demo ? scenePicker.value : "";
+  const found = matchingLayers(terms, scene);
+  const more = !nativeIds && discovery?.more;
+  const skipped = !nativeIds && discovery?.skipped;
+  $("layer-count").textContent = `${layers().length}${more ? "+" : ""}`;
+  $("search-summary").textContent = [
+    terms.length &&
+      `${found.length} matching ${more ? "loaded " : ""}${found.length === 1 ? "layer" : "layers"}`,
+    skipped &&
+      `${skipped} ${skipped === 1 ? "layer has" : "layers have"} keys that cannot be opened in a web URL.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  $("no-results").hidden = found.length > 0 || !terms.length || more;
+  $("more-layers").hidden = found.length <= shown && !more;
+  $("more-layers").disabled = !!discovery?.loading;
+  $("more-layers").textContent =
+    terms.length && found.length <= shown && more
+      ? "Search more layers"
+      : "Show more layers";
   $("layer-list").replaceChildren(
     ...found.slice(0, shown).map((layer) => {
       const button = document.createElement("button");
@@ -275,8 +352,8 @@ function listLayers() {
       button.className = "layer-row";
       button.setAttribute("aria-label", layer.title);
       const displayed =
-        layer.id === selected?.id &&
-        (nativeIds || $("mode").value === "singleband");
+        layer.id === displayedLayer?.id &&
+        (nativeIds || active?.mode === "singleband");
       button.setAttribute("aria-pressed", String(!!displayed));
       const glyph = document.createElement("span");
       glyph.className = "layer-glyph";
@@ -323,9 +400,35 @@ $("layer-search").oninput = () => {
   shown = 30;
   listLayers();
 };
-$("more-layers").onclick = () => {
-  shown += 30;
+$("more-layers").onclick = async () => {
+  const catalog = discovery;
+  const query = $("layer-search").value;
+  const terms = searchTerms();
+  const visible = $("layer-list").children.length;
+  if (visible >= shown) shown += 30;
   listLayers();
+  if ($("layer-list").children.length >= shown) return;
+  try {
+    const matches = matchingLayers(terms).length;
+    do {
+      await moreDatasets();
+    } while (
+      terms.length &&
+      catalog === discovery &&
+      catalog?.more &&
+      query === $("layer-search").value &&
+      matchingLayers(terms).length === matches
+    );
+    if (!selected && layers().length) {
+      updateLayerAvailability();
+      await choose(matchingLayers(terms)[0] || layers()[0]);
+    }
+  } catch (error) {
+    status(
+      `Could not load more layers. ${error.detail?.message || error.message}`,
+      { error: true, retry: false },
+    );
+  }
 };
 function demoScene(scene) {
   const choices = layers().filter((layer) => layer.keys[0] === scene);
@@ -378,30 +481,83 @@ function previewImage(url) {
 function selectDemoScene(scene) {
   const { layer, mode, channels, colormap, viewBounds } = demoScene(scene);
   $("layer-search").value = "";
-  selectPalette(colormap || "");
   $("color-correction").value = "";
-  return choose(layer, { mode, channels, viewBounds });
+  return choose(layer, { mode, channels, viewBounds, colormap });
 }
 function bandChoices() {
   const prefix = selected.keys.slice(0, -1);
   return [
     ...new Set(
-      discovery.layers
+      [...discovery.layers, ...relatedBands, selected]
         .filter((layer) => prefix.every((key, i) => layer.keys[i] === key))
         .map((layer) => layer.keys.at(-1)),
     ),
   ];
 }
+async function relatedDatasets(filters, signal) {
+  if (
+    !discovery.more ||
+    !Object.keys(filters).length ||
+    Object.values(filters).some(
+      (value) => value.startsWith("[") && value.endsWith("]"),
+    )
+  )
+    return [];
+  const limit = 1000;
+  const result = await datasetPage({ filters, limit, signal });
+  return result.layers;
+}
+function observationFilters(layer, key) {
+  const stac =
+    discovery.keys.map(({ key }) => key).join() ===
+    "collection,datetime,item,asset";
+  const band =
+    $("mode").value === "singleband" ? null : discovery.keys.at(-1).key;
+  return Object.fromEntries(
+    Object.entries(layer.values).filter(
+      ([name]) =>
+        name !== key &&
+        name !== band &&
+        !(stac && key === "datetime" && name === "item"),
+    ),
+  );
+}
+function matchingObservations(layer, key, extra = []) {
+  const filters = Object.entries(observationFilters(layer, key));
+  const composite = $("mode").value !== "singleband";
+  const matches = new Map();
+  for (const candidate of [...discovery.layers, ...extra, layer]) {
+    if (!filters.every(([name, value]) => candidate.values[name] === value))
+      continue;
+    const group = composite
+      ? JSON.stringify(candidate.keys.slice(0, -1))
+      : candidate.id;
+    if (!matches.has(group) || candidate.keys.at(-1) === layer.keys.at(-1))
+      matches.set(group, candidate);
+  }
+  return [...matches.values()].sort(
+    (a, b) =>
+      a.values[key].localeCompare(b.values[key], undefined, {
+        numeric: true,
+      }) || a.id.localeCompare(b.id),
+  );
+}
 function bands(channels) {
   const choices = bandChoices();
   const defaults = { r: "red", g: "green", b: "blue" };
-  for (const name of Object.keys(defaults))
-    options(
-      $(name),
-      choices,
+  const reserved = new Set(
+    Object.values(defaults).filter((value) => choices.includes(value)),
+  );
+  for (const name of channelKeys) {
+    const preferred =
       channels?.[name] ??
-        (choices.includes($(name).value) ? $(name).value : defaults[name]),
-    );
+      (choices.includes(defaults[name])
+        ? defaults[name]
+        : choices.find((value) => !reserved.has(value)));
+    if (preferred) reserved.add(preferred);
+    options($(name), ["", ...choices], preferred);
+    $(name).options[0].textContent = "Choose a band…";
+  }
   for (const key of expressionKeys) {
     const field = $(key);
     const available = key === "v1" ? choices : ["", ...choices];
@@ -414,54 +570,80 @@ function bands(channels) {
     );
     if (key !== "v1") field.options[0].textContent = "Unused";
   }
-  if (
-    appliedExpression &&
-    expressionKeys.some(
-      (key) =>
-        appliedExpression[key] && !choices.includes(appliedExpression[key]),
-    )
-  )
-    appliedExpression = undefined;
   $("ndvi").hidden = !(choices.includes("red") && choices.includes("nir"));
-  $("mode").querySelector('[value="rgb"]').disabled = choices.length < 2;
-  if (choices.length < 2 && $("mode").value === "rgb")
-    $("mode").value = "singleband";
+  $("mode").querySelector('[value="rgb"]').disabled =
+    choices.length < 2 && $("mode").value !== "rgb";
+  observationControls();
+  showMode();
+}
+function observationControls() {
   const candidates = discovery.keys
     .slice(0, -1)
     .filter(
       ({ key }, index) =>
         !(demo && scenePicker.value && index === 0) &&
-        temporalValues(discovery.layers, selected, key).length > 1,
+        (discovery.more || matchingObservations(selected, key).length > 1),
     );
   const chosen = $("time-key").value;
   options($("time-key"), ["", ...candidates.map(({ key }) => key)], chosen);
   $("time-key").options[0].textContent = "Choose a key…";
   $("time-controls").hidden = !candidates.length;
   timeOptions();
-  showMode();
 }
-function timeOptions() {
-  const key = $("time-key").value,
-    values = key ? temporalValues(discovery.layers, selected, key) : [];
+async function timeOptions() {
+  observationRequest.cancel();
+  const key = $("time-key").value;
+  const layer = selected;
   $("time-row").hidden = !key;
-  options($("time"), values, selected.values?.[key]);
-  const index = values.indexOf($("time").value);
-  $("previous-time").disabled = index <= 0;
-  $("next-time").disabled = index < 0 || index >= values.length - 1;
+  if (!key) return;
+  const show = (extra) => {
+    observationChoices = matchingObservations(layer, key, extra);
+    const dates = observationChoices.map((candidate) => candidate.values[key]);
+    const counts = new Map();
+    for (const date of dates) counts.set(date, (counts.get(date) || 0) + 1);
+    $("time").replaceChildren(
+      ...observationChoices.map((candidate, i) => {
+        const date = dates[i];
+        const duplicate = counts.get(date) > 1;
+        return new Option(
+          duplicate ? `${date} (${candidate.values.item})` : date,
+          duplicate ? candidate.id : date,
+          false,
+          candidate.id === layer.id,
+        );
+      }),
+    );
+    const index = $("time").selectedIndex;
+    $("previous-time").disabled = index <= 0;
+    $("next-time").disabled =
+      index < 0 || index >= observationChoices.length - 1;
+  };
+  show([]);
+  if (!discovery.more) return;
+  try {
+    const extra = await observationRequest.run((signal) =>
+      relatedDatasets(observationFilters(layer, key), signal),
+    );
+    if (selected === layer) show(extra);
+  } catch (error) {
+    if (error.name !== "AbortError") fail(error);
+  }
 }
 function showMode() {
   const mode = $("mode").value;
   const awaitingExpression = mode === "compute" && !appliedExpression;
+  const categorical =
+    mode === "singleband" && categories(layerMetadata).length > 0;
   $("rgb-bands").hidden = mode !== "rgb";
   $("expression-controls").hidden = mode !== "compute";
   $("render-form").hidden = awaitingExpression;
   $("style-empty").hidden = !awaitingExpression;
   $("reset-style").disabled = awaitingExpression;
-  $("single-controls").hidden = mode === "rgb";
-  $("scalar-contrast").hidden = mode === "rgb";
+  $("single-controls").hidden = mode === "rgb" || categorical;
+  $("scalar-contrast").hidden = mode === "rgb" || categorical;
   $("rgb-contrast").hidden = mode !== "rgb";
   $("rgb-correction").hidden = mode !== "rgb";
-  $("auto-contrast").hidden = mode === "compute";
+  $("auto-contrast").hidden = mode === "compute" || categorical;
   listLayers();
 }
 function rangeIds(key) {
@@ -476,6 +658,26 @@ function autoRange(meta) {
   const p = meta?.percentiles;
   const values = p?.length >= 98 ? [p[1], p[97]] : meta?.range;
   return values?.every(Number.isFinite) ? values : [0, 1];
+}
+function storedStyle(meta) {
+  return meta?.metadata?.defaults ?? {};
+}
+function categories(meta) {
+  const values = storedStyle(meta).categories;
+  return Array.isArray(values) ? values : [];
+}
+function resetScalarStyle(meta) {
+  const defaults = storedStyle(meta);
+  selectPalette(defaults.colormap || "");
+  setRange("single", defaults.stretch || autoRange(meta), meta?.range);
+}
+async function metadataFor(keys, signal) {
+  const cache = inputMetadata;
+  const id = JSON.stringify(keys);
+  if (cache.has(id)) return cache.get(id);
+  const result = await client.metadata(keys, { signal });
+  cache.set(id, result);
+  return result;
 }
 function setRange(key, values, domain = values) {
   const low = Math.min(domain[0], values[0]),
@@ -492,7 +694,6 @@ function setRange(key, values, domain = values) {
   });
 }
 function summary(meta) {
-  metadata = meta;
   $("metadata").textContent = JSON.stringify(meta, null, 2);
   const rows = [];
   if (meta.range)
@@ -554,11 +755,17 @@ function specification() {
               ? { color_transform: $("color-correction").value }
               : {}),
           }
-        : {
-            stretch_range: range("single"),
-            ...(palettePicker.value ? { colormap: palettePicker.value } : {}),
-            ...(mode === "compute" ? appliedExpression : {}),
-          },
+        : mode === "singleband" && categories(layerMetadata).length
+          ? {}
+          : {
+              stretch_range: range("single"),
+              ...(palettePicker.value
+                ? { colormap: palettePicker.value }
+                : mode === "singleband" && storedStyle(layerMetadata).colormap
+                  ? { colormap: "gray" }
+                  : {}),
+              ...(mode === "compute" ? appliedExpression : {}),
+            },
   };
 }
 function metadataKeys(render) {
@@ -636,6 +843,21 @@ function paletteSwatches(colormap) {
 }
 function showLegend(result, render) {
   $("legend").replaceChildren();
+  if (result.categories?.length) {
+    $("legend").hidden = false;
+    const list = document.createElement("ul");
+    list.className = "legend-categories";
+    for (const { value, color } of result.categories) {
+      const item = document.createElement("li");
+      item.append(
+        ...paletteSwatches([{ rgba: color }]),
+        document.createTextNode(number(value)),
+      );
+      list.append(item);
+    }
+    $("legend").append(list);
+    return;
+  }
   $("legend").hidden = !result.colormap.length;
   if (!result.colormap.length) return;
   const title = document.createElement("div");
@@ -647,20 +869,39 @@ function showLegend(result, render) {
   bar.append(...paletteSwatches(result.colormap));
   const labels = document.createElement("div");
   labels.className = "legend-labels";
-  for (const value of render.params.stretch_range) {
+  for (const value of result.range) {
     const label = document.createElement("span");
     label.textContent = number(value);
     labels.append(label);
   }
   $("legend").append(title, bar, labels);
 }
-function fit(meta = metadata) {
-  if (!meta?.bounds) return;
-  const [west, south, east, north] = meta.bounds;
+function footprint(inputs) {
+  const bounds = inputs.map((input) => input.bounds).filter(Boolean);
+  if (!bounds.length) return;
+  const [start, , end] = bounds[0];
+  const center = (start + (end < start ? end + 360 : end)) / 2;
+  return bounds.reduce(
+    ([left, bottom, right, top], [west, south, east, north]) => {
+      if (east < west) east += 360;
+      const offset = 360 * Math.round((center - (west + east) / 2) / 360);
+      return [
+        Math.min(left, west + offset),
+        Math.min(bottom, south),
+        Math.max(right, east + offset),
+        Math.max(top, north),
+      ];
+    },
+    [Infinity, Infinity, -Infinity, -Infinity],
+  );
+}
+function fit(bounds = renderedBounds) {
+  if (!bounds) return;
+  const [west, south, east, north] = bounds;
   map.fitBounds(
     [
       [south, west],
-      [north, east],
+      [north, east < west ? east + 360 : east],
     ],
     {
       maxZoom: 17,
@@ -673,6 +914,10 @@ function fit(meta = metadata) {
 function discardPendingTiles() {
   pendingTiles?.remove();
   pendingTiles = undefined;
+  if (pendingFit) {
+    map.setView(pendingFit.center, pendingFit.zoom, { animate: false });
+    pendingFit = undefined;
+  }
 }
 async function apply({ fitView = false, restored, viewBounds } = {}) {
   if (
@@ -692,23 +937,60 @@ async function apply({ fitView = false, restored, viewBounds } = {}) {
   try {
     const render = restored || specification();
     const keys = metadataKeys(render);
+    const inputs =
+      render.mode === "singleband"
+        ? [keys]
+        : (render.mode === "rgb" ? channelKeys : expressionKeys)
+            .filter((key) => render.params[key])
+            .map((key) => [...render.keys, render.params[key]]);
+    const categoryStyle =
+      render.mode === "singleband" && !render.params.colormap
+        ? categories(layerMetadata)
+        : [];
+    const range =
+      render.params.stretch_range ||
+      storedStyle(layerMetadata).stretch ||
+      autoRange(layerMetadata);
     const result = await rendering.run(async (signal) => {
-      const [meta, legend] = await Promise.all([
-        client.metadata(keys, { signal }),
-        render.mode === "rgb"
-          ? { colormap: [] }
-          : client.legend(
-              {
-                colormap: render.params.colormap,
-                stretch_range: render.params.stretch_range,
-              },
-              { signal },
-            ),
+      const [sources, legend] = await Promise.all([
+        Promise.all(inputs.map((input) => metadataFor(input, signal))),
+        categoryStyle.length
+          ? { categories: categoryStyle }
+          : render.mode === "rgb"
+            ? { colormap: [] }
+            : client.legend(
+                {
+                  colormap: render.params.colormap,
+                  stretch_range: range,
+                },
+                { signal },
+              ),
       ]);
-      return { meta, legend };
+      let note;
+      const bounds = footprint(sources);
+      if (client.profile === "terracotta" && bounds) {
+        if (bounds[0] < -180 || bounds[2] > 180) {
+          note =
+            "This server uses Terracotta tiles. Coverage may be incomplete across the antimeridian.";
+        } else if (
+          render.mode === "rgb" &&
+          sources.some(
+            (source) =>
+              source.bounds &&
+              source.bounds.some(
+                (value, i) => value !== sources[0].bounds?.[i],
+              ),
+          )
+        ) {
+          note =
+            "This server may omit RGB tiles outside the shared footprint of all three bands.";
+        }
+      }
+      return { meta: sources[0], legend, bounds, note };
     });
     if (version !== generation) return;
     const next = leafletLayer(L, client, render);
+    next.options.noWrap = client.profile !== "native";
     next.setOpacity(0);
     let failed = false;
     let loaded = false;
@@ -729,31 +1011,44 @@ async function apply({ fitView = false, restored, viewBounds } = {}) {
       $("workspace").setAttribute("aria-busy", "false");
       if (failed && !loaded) {
         discardPendingTiles();
+        if (displayedLayer)
+          status(
+            `Could not load ${selected.title}. Still showing ${displayedLayer.title}.`,
+            { error: true },
+          );
         return;
       }
       tiles?.remove();
       tiles = next;
       pendingTiles = undefined;
+      pendingFit = undefined;
       opacity();
       if (JSON.stringify(keys) === selected.id) layerMetadata = result.meta;
       summary(result.meta);
+      renderedBounds = result.bounds;
       updateAttribution(result.meta.metadata?.attribution);
-      showLegend(result.legend, render);
+      showLegend({ ...result.legend, range }, render);
       active = render;
+      displayedLayer = selected;
+      listLayers();
       $("header-layer").textContent =
         render.mode === "singleband"
           ? ""
           : `${render.keys.join(" / ")} / ${render.mode === "rgb" ? "RGB" : "Expression"}`;
       $("image-url").href = client.previewUrl(render);
       $("image-url").hidden = false;
-      if (!failed) {
+      if (!failed && result.note) status(result.note);
+      else if (!failed) {
         $("status").textContent = selected.title;
         $("notice").hidden = true;
       }
     };
     pendingTiles = next;
     next.once("load", commit);
-    if (fitView) fit(viewBounds ? { bounds: viewBounds } : result.meta);
+    if (fitView) {
+      if (tiles) pendingFit = { center: map.getCenter(), zoom: map.getZoom() };
+      fit(viewBounds || result.bounds);
+    }
     next.addTo(map);
     if (!next.isLoading()) commit();
   } catch (error) {
@@ -765,6 +1060,15 @@ function schedule() {
   timer = setTimeout(() => apply(), 220);
 }
 async function updateRgb({ reset = false, fitView = false, viewBounds } = {}) {
+  if (channelKeys.some((key) => !$(key).value)) {
+    channelRequest.cancel();
+    loadingChannels = false;
+    $("render-form").inert = false;
+    $("auto-contrast").disabled = false;
+    $("workspace").setAttribute("aria-busy", "false");
+    status("Choose a band for each RGB channel.");
+    return;
+  }
   const bands = channelKeys.map((channel) => {
     const keys = [...selected.keys.slice(0, -1), $(channel).value];
     return { channel, keys, id: JSON.stringify(keys) };
@@ -778,10 +1082,15 @@ async function updateRgb({ reset = false, fitView = false, viewBounds } = {}) {
   clearTimeout(timer);
   try {
     const results = await channelRequest.run((signal) =>
-      Promise.all(changed.map(({ keys }) => client.metadata(keys, { signal }))),
+      Promise.all(changed.map(({ keys }) => metadataFor(keys, signal))),
     );
     changed.forEach(({ channel, id }, i) => {
-      setRange(channel, autoRange(results[i]), results[i].range);
+      setRange(
+        channel,
+        (reset ? null : storedStyle(results[i]).stretch) ||
+          autoRange(results[i]),
+        results[i].range,
+      );
       channelMetadata.set(channel, id);
     });
   } catch (error) {
@@ -805,41 +1114,56 @@ async function choose(
     mode = "singleband",
     channels,
     viewBounds,
+    colormap,
   } = {},
 ) {
   clearTimeout(timer);
   generation++;
   rendering.cancel();
+  restoring.cancel();
   channelRequest.cancel();
+  observationRequest.cancel();
   discardPendingTiles();
   loadingChannels = false;
   $("auto-contrast").disabled = false;
   clearInspection();
   selected = layer;
+  layerMetadata = undefined;
+  inputMetadata = new Map();
+  relatedBands = [];
   if (!preserveStyle) {
     $("mode").value = mode;
     $("expression").value = "";
     appliedExpression = undefined;
     for (const key of expressionKeys) $(key).selectedIndex = -1;
     $("expression-more-bands").open = false;
+    channelMetadata.clear();
   }
-  $("header-layer").textContent = "";
   listLayers();
   if (nativeIds) return applyNative();
   loadingSelection = true;
   $("render-form").inert = true;
   $("layer-controls").inert = true;
+  $("workspace").setAttribute("aria-busy", "true");
   status("Loading layer…", { loading: true });
   try {
-    const meta = await rendering.run((signal) =>
-      client.metadata(layer.keys, { signal }),
+    const [meta, siblings] = await rendering.run((signal) =>
+      Promise.all([
+        metadataFor(layer.keys, signal),
+        relatedDatasets(
+          Object.fromEntries(Object.entries(layer.values).slice(0, -1)),
+          signal,
+        ),
+      ]),
     );
     if (selected !== layer) return;
     layerMetadata = meta;
-    summary(meta);
+    relatedBands = siblings;
+    rememberLayer(layer);
     bands(channels);
     if (!preserveStyle) {
-      setRange("single", autoRange(meta), meta.range);
+      resetScalarStyle(meta);
+      if (colormap) selectPalette(colormap);
     }
     loadingSelection = false;
     $("render-form").inert = false;
@@ -859,6 +1183,8 @@ async function choose(
   }
 }
 async function applyNative() {
+  $("workspace").setAttribute("aria-busy", "true");
+  status("Loading layer…", { loading: true });
   try {
     const result = await rendering.run(async (signal) => ({
       definition: await client.nativeLayer(selected.id, { signal }),
@@ -869,8 +1195,11 @@ async function applyNative() {
     nativeUrl = URL.createObjectURL(nativeBlob);
     $("native-image").src = nativeUrl;
     summary(result.definition);
+    displayedLayer = selected;
+    listLayers();
     $("status").textContent = selected.title;
     $("notice").hidden = true;
+    $("workspace").setAttribute("aria-busy", "false");
   } catch (error) {
     fail(error);
   }
@@ -906,6 +1235,7 @@ $("mode").onchange = async () => {
   loadingChannels = false;
   $("render-form").inert = false;
   $("auto-contrast").disabled = false;
+  observationControls();
   showMode();
   if ($("mode").value === "rgb") return updateRgb();
   if ($("mode").value === "compute") {
@@ -915,7 +1245,7 @@ $("mode").onchange = async () => {
       $("workspace").setAttribute("aria-busy", "false");
     }
   } else {
-    setRange("single", autoRange(layerMetadata), layerMetadata?.range);
+    resetScalarStyle(layerMetadata);
   }
   await apply();
 };
@@ -943,13 +1273,14 @@ $("auto-contrast").onclick = () => {
   apply();
 };
 $("reset-style").onclick = () => {
-  selectPalette("");
   $("color-correction").value = "";
   $("opacity").value = 100;
   opacity();
   if ($("mode").value === "rgb") return updateRgb({ reset: true });
-  if ($("mode").value === "compute") setRange("single", [-1, 1]);
-  else setRange("single", autoRange(layerMetadata), layerMetadata?.range);
+  if ($("mode").value === "compute") {
+    selectPalette("");
+    setRange("single", [-1, 1]);
+  } else resetScalarStyle(layerMetadata);
   apply();
 };
 $("ndvi").onclick = () => {
@@ -959,16 +1290,55 @@ $("ndvi").onclick = () => {
   $("expression").focus();
 };
 $("time-key").onchange = timeOptions;
-$("time").onchange = () =>
-  choose(
-    selectTime(
-      discovery.layers,
-      selected,
-      $("time-key").value,
-      $("time").value,
-    ),
-    { fitView: false, preserveStyle: true },
-  );
+$("time").onchange = async () => {
+  const layer = observationChoices[$("time").selectedIndex];
+  if (!layer || selected.id === layer.id) return;
+  const mode = $("mode").value;
+  const channels =
+    mode === "rgb"
+      ? Object.fromEntries(channelKeys.map((key) => [key, $(key).value]))
+      : undefined;
+  const required = channels || (mode === "compute" ? appliedExpression : {});
+  const prefix = layer.keys.slice(0, -1);
+  try {
+    const siblings = await observationRequest.run((signal) =>
+      relatedDatasets(
+        Object.fromEntries(Object.entries(layer.values).slice(0, -1)),
+        signal,
+      ),
+    );
+    const available = new Set(
+      [...discovery.layers, ...siblings, layer]
+        .filter((candidate) =>
+          prefix.every((key, i) => candidate.keys[i] === key),
+        )
+        .map((candidate) => candidate.keys.at(-1)),
+    );
+    const missing = [
+      ...new Set(
+        Object.entries(required || {})
+          .filter(
+            ([key, band]) =>
+              key !== "expression" && band && !available.has(band),
+          )
+          .map(([, band]) => band),
+      ),
+    ];
+    if (missing.length) {
+      $("time").selectedIndex = observationChoices.findIndex(
+        ({ id }) => id === selected.id,
+      );
+      status(
+        `This observation is missing ${missing.join(", ")}. Choose another observation or change the display mode.`,
+        { error: true, retry: false },
+      );
+      return;
+    }
+    await choose(layer, { fitView: false, preserveStyle: true, channels });
+  } catch (error) {
+    fail(error);
+  }
+};
 for (const [id, direction] of [
   ["previous-time", -1],
   ["next-time", 1],
@@ -990,8 +1360,11 @@ $("retry").onclick = () =>
     : nativeIds
       ? applyNative()
       : $("mode").value === "rgb" && layerMetadata
-        ? updateRgb()
-        : choose(selected, { fitView: false, preserveStyle: true });
+        ? updateRgb({ fitView: selected.id !== displayedLayer?.id })
+        : choose(selected, {
+            fitView: selected.id !== displayedLayer?.id,
+            preserveStyle: !!layerMetadata,
+          });
 
 map.createPane("land").style.zIndex = 180;
 map.createPane("context").style.zIndex = 185;
@@ -1276,29 +1649,48 @@ $("share-link").onclick = () => $("share-link").select();
 $("copy-metadata").onclick = () =>
   copy($("metadata").textContent, "Metadata copied.", $("copy-metadata"));
 async function restore(fragment) {
+  clearTimeout(timer);
+  const version = ++generation;
+  rendering.cancel();
+  channelRequest.cancel();
+  discardPendingTiles();
   try {
-    const state = await restoring.run(() =>
-      restoreState(fragment, {
-        baseUrl: client.baseUrl,
-        profile: client.profile,
-        sourceRevision,
-      }),
+    const [state, layer, meta, siblings] = await restoring.run(
+      async (signal) => {
+        const state = await restoreState(fragment, {
+          baseUrl: client.baseUrl,
+          profile: client.profile,
+          sourceRevision,
+        });
+        const keys = metadataKeys(state.render);
+        const layer =
+          discovery.layers.find((item) => item.id === JSON.stringify(keys)) ||
+          datasetLayer(keys);
+        if (!layer)
+          throw new Error("The saved layer is no longer in this catalog.");
+        const [meta, siblings] = await Promise.all([
+          client.metadata(keys, { signal }),
+          relatedDatasets(
+            Object.fromEntries(Object.entries(layer.values).slice(0, -1)),
+            signal,
+          ),
+        ]);
+        return [state, layer, meta, siblings];
+      },
     );
-    const layer = discovery.layers.find(
-      (item) =>
-        JSON.stringify(item.keys) ===
-        JSON.stringify(metadataKeys(state.render)),
-    );
-    if (!layer)
-      throw new Error("The saved layer is no longer in this catalog.");
+    if (version !== generation) return;
     selected = layer;
-    layerMetadata = undefined;
+    layerMetadata = meta;
+    relatedBands = siblings;
+    inputMetadata = new Map([[layer.id, meta]]);
+    loadingSelection = loadingChannels = false;
+    $("layer-controls").inert = $("render-form").inert = false;
     if (demo) scenePicker.select(layer.keys[0]);
-    bands();
-    $("time-key").value = state.timeKey || "";
-    timeOptions();
     $("mode").value = state.render.mode;
     const params = state.render.params;
+    bands(params);
+    $("time-key").value = state.timeKey || "";
+    timeOptions();
     appliedExpression =
       state.render.mode === "compute"
         ? Object.fromEntries(
@@ -1308,10 +1700,20 @@ async function restore(fragment) {
           )
         : undefined;
     showMode();
-    setRange("single", params.stretch_range || params.r_range || [0, 1]);
+    setRange(
+      "single",
+      params.stretch_range ||
+        params.r_range ||
+        storedStyle(meta).stretch ||
+        autoRange(meta),
+    );
     for (const key of ["r", "g", "b"])
       setRange(key, params[key + "_range"] || [0, 1]);
-    selectPalette(params.colormap || "");
+    selectPalette(
+      params.colormap ||
+        (state.render.mode === "singleband" && storedStyle(meta).colormap) ||
+        "",
+    );
     for (const key of [...channelKeys, "v1", "expression"])
       if (params[key] !== undefined) $(key).value = params[key];
     for (const key of expressionKeys.slice(1)) $(key).value = params[key] || "";
@@ -1348,6 +1750,7 @@ window.addEventListener("pagehide", () => {
   inspection.cancel();
   restoring.cancel();
   channelRequest.cancel();
+  observationRequest.cancel();
   if (nativeUrl) URL.revokeObjectURL(nativeUrl);
 });
 async function discover({ refresh = false } = {}) {
@@ -1363,8 +1766,22 @@ async function discover({ refresh = false } = {}) {
       !loopback(location.hostname) &&
       !loopback(serverUrl.hostname);
     try {
-      discovery = await client.discover();
+      const { keys } = await client.keys();
+      if (
+        !Array.isArray(keys) ||
+        keys.some(({ key }) => typeof key !== "string")
+      )
+        throw new Error("Invalid key discovery response.");
       nativeIds = undefined;
+      discovery = {
+        keys,
+        page: 0,
+        more: true,
+        skipped: 0,
+        layers: [],
+        ids: new Set(),
+      };
+      await moreDatasets();
     } catch (error) {
       if (
         error.kind !== "http" ||
@@ -1372,19 +1789,12 @@ async function discover({ refresh = false } = {}) {
         client.profile !== "native"
       )
         throw error;
+      discovery = undefined;
       nativeIds = (await client.nativeLayers()).layers;
     }
     await palettes;
     if (demo) demoScenes = await sceneDefaults;
-    $("layer-count").textContent = layers().length;
-    $("share").hidden = !canShare || !!nativeIds || !layers().length;
-    $("share").disabled = !layers().length || !!nativeIds;
-    $("layer-controls").hidden = !layers().length || !!nativeIds;
-    $("tab-style").disabled = !layers().length || !!nativeIds;
-    $("tab-details").disabled = !layers().length;
-    $("fit").disabled = !layers().length || !!nativeIds;
-    $("inspect").disabled = !layers().length;
-    $("empty").hidden = layers().length > 0;
+    updateLayerAvailability();
     $("map").hidden = !!nativeIds;
     $("native-stage").hidden = !nativeIds;
     $("basemap").disabled = !!nativeIds;
@@ -1415,19 +1825,58 @@ async function discover({ refresh = false } = {}) {
     }
     listLayers();
     if (!layers().length) {
-      $("header-layer").textContent = "Empty catalog";
+      clearInspection();
+      discardPendingTiles();
+      tiles?.remove();
+      tiles = active = selected = displayedLayer = renderedBounds = undefined;
+      if (nativeUrl) URL.revokeObjectURL(nativeUrl);
+      nativeUrl = nativeBlob = undefined;
+      $("native-image").removeAttribute("src");
+      $("image-url").hidden = $("legend").hidden = true;
+      $("metadata").textContent = "";
+      $("metadata-summary").replaceChildren();
+      updateAttribution();
+      $("header-layer").textContent = discovery?.more
+        ? ""
+        : "No browsable layers";
       $("notice").hidden = true;
       return;
     }
-    const previous = layers().find((layer) => layer.id === selected?.id);
-    if (refresh && previous)
-      await choose(previous, { fitView: false, preserveStyle: true });
-    else if (location.hash && !nativeIds) await restore(location.hash);
+    let previous = layers().find((layer) => layer.id === displayedLayer?.id);
+    if (
+      refresh &&
+      !previous &&
+      discovery &&
+      displayedLayer?.values &&
+      discovery.keys.length === displayedLayer.keys.length &&
+      discovery.keys.every(
+        ({ key }, i) => displayedLayer.values[key] === displayedLayer.keys[i],
+      )
+    ) {
+      previous = datasetLayer(displayedLayer.keys);
+    }
+    if (refresh && previous) {
+      const channels = Object.fromEntries(
+        channelKeys.map((key) => [key, $(key).value]),
+      );
+      await choose(previous, { fitView: false, preserveStyle: true, channels });
+    } else if (location.hash && !nativeIds) await restore(location.hash);
     else if (demo && !nativeIds) await selectDemoScene(scenePicker.value);
     else await choose(previous || layers()[0]);
   } catch (error) {
     fail(error);
   }
+}
+function updateLayerAvailability() {
+  const empty = !layers().length;
+  $("share").hidden = !canShare || !!nativeIds || empty;
+  $("share").disabled = empty || !!nativeIds;
+  $("layer-controls").hidden = empty || !!nativeIds;
+  $("tab-style").disabled = empty || !!nativeIds;
+  $("tab-details").disabled = empty;
+  $("fit").disabled = empty || !!nativeIds;
+  $("inspect").disabled = empty;
+  $("empty").hidden = !empty || !!discovery?.more;
 }
 $("refresh").onclick = async () => {
   $("refresh").disabled = true;

@@ -388,6 +388,25 @@ main {
 .swatch {
   flex: 1;
 }
+.legend-categories {
+  display: grid;
+  gap: 0.35rem;
+  max-height: 12rem;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.legend-categories li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.legend-categories .swatch {
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid currentColor;
+}
 .legend-labels {
   display: flex;
   justify-content: space-between;

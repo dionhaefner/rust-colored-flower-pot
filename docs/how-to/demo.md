@@ -16,6 +16,16 @@ allow the viewer's origin for both metadata and tiles. The viewer supports the
 Terracotta 0.10 API and discovers native capabilities when an RCFP server
 advertises them. [Terracotta CORS configuration](https://terracotta-python.readthedocs.io/en/latest/settings.html#cross-origin-resource-sharing-cors)
 
+The explorer loads one catalog page initially. Use **Show more layers** to browse
+further or **Search more layers** to continue a search beyond the loaded pages.
+**Refresh** keeps the displayed dataset selected while it remains available.
+Choose an **Observation key** to step through matching observations. The default
+STAC layout lets **datetime** change together with the Item ID. For an RGB
+composite or expression, the explorer checks the assigned inputs at the next
+observation. It keeps the current view and identifies any missing inputs.
+Native maps open with stored stretches and palettes, including class colors for
+categorical advanced layer channels.
+
 Use `RCFP_VIEWER_URL` to point `rcfp connect` to another copy of the explorer.
 To export it for static hosting, run:
 
