@@ -250,8 +250,9 @@ pub fn rgb_image(
         return Err("RGB channel length does not match dimensions".into());
     }
     let mut pixels = Vec::with_capacity(pixel_count * 3);
-    for index in 0..pixel_count {
-        pixels.extend_from_slice(&[channels[0][index], channels[1][index], channels[2][index]]);
+    let [red, green, blue] = channels;
+    for ((&red, &green), &blue) in red.iter().zip(green).zip(blue) {
+        pixels.extend_from_slice(&[red, green, blue]);
     }
     drop(coloring);
     rgb_pixels_image(width, height, &pixels, format)

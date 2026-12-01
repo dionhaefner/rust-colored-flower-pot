@@ -51,6 +51,7 @@ def main() -> None:
             "pyproject.toml",
             "packaging/hatch_build.py",
             "packaging/bootstrap-gdal.py",
+            "packaging/compact_wheel_libs.py",
             "packaging/gdal-packages.lock.json",
             "packaging/stage-gdal-runtime.py",
             "packaging/stage-licenses.py",
@@ -88,6 +89,7 @@ def main() -> None:
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    module.check_pypi_size(sdists[0])
     platforms = set()
     for wheel in wheels:
         row = module.verify(wheel, version)

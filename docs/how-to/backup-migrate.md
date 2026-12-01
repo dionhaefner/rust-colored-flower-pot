@@ -9,8 +9,11 @@ software/configuration as well as the catalog.
 Use SQLite's backup API so committed WAL pages are included. Avoid copying only
 the main database file while WAL writes are active.
 
+Download [backup_catalog.py](../examples/backup_catalog.py) to your working
+directory.
+
 ```sh
-python docs/examples/backup_catalog.py catalog.sqlite catalog-backup.sqlite
+python backup_catalog.py catalog.sqlite catalog-backup.sqlite
 ```
 
 ```{literalinclude} ../examples/backup_catalog.py

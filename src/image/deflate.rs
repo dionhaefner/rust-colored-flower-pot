@@ -19,24 +19,23 @@ static CODEC: OnceLock<Option<Codec>> = OnceLock::new();
 
 fn load() -> Option<Codec> {
     let mut paths = Vec::new();
-    if let Ok(gdal) = crate::raster::find_gdal_library() {
-        if let Some(directory) = gdal.parent() {
-            if let Ok(entries) = std::fs::read_dir(directory) {
-                paths.extend(
-                    entries
-                        .filter_map(|entry| entry.ok())
-                        .map(|entry| entry.path())
-                        .filter(|path| {
-                            let name = path.file_name().unwrap_or_default().to_string_lossy();
-                            (name.starts_with("libdeflate.")
-                                || name.starts_with("libdeflate-")
-                                || name == "deflate.dll"
-                                || name == "libdeflate.dll")
-                                && path.is_file()
-                        }),
-                );
-            }
-        }
+    if let Ok(gdal) = crate::raster::find_gdal_library()
+        && let Some(directory) = gdal.parent()
+        && let Ok(entries) = std::fs::read_dir(directory)
+    {
+        paths.extend(
+            entries
+                .filter_map(|entry| entry.ok())
+                .map(|entry| entry.path())
+                .filter(|path| {
+                    let name = path.file_name().unwrap_or_default().to_string_lossy();
+                    (name.starts_with("libdeflate.")
+                        || name.starts_with("libdeflate-")
+                        || name == "deflate.dll"
+                        || name == "libdeflate.dll")
+                        && path.is_file()
+                }),
+        );
     }
     paths.sort();
     paths.push(libloading::library_filename("deflate").into());

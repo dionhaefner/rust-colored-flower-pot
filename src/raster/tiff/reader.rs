@@ -85,15 +85,15 @@ impl AsyncFileReader for Reader {
         if range.is_empty() || range.end - range.start > MAX_RANGE {
             return Err(error("invalid TIFF range"));
         }
-        if self.is_remote() && self.versioned() {
-            if let Some(data) = self
+        if self.is_remote()
+            && self.versioned()
+            && let Some(data) = self
                 .ranges
                 .lock()
                 .map_err(|_| error("TIFF range lock poisoned"))?
                 .get(&self.owner, &range)
-            {
-                return Ok(data);
-            }
+        {
+            return Ok(data);
         }
         if self.header.load(Ordering::Relaxed)
             && self
@@ -212,13 +212,12 @@ impl AsyncFileReader for Reader {
         sorted.sort_by_key(|r| r.start);
         let mut merged: Vec<Range<u64>> = Vec::new();
         for range in sorted {
-            if let Some(last) = merged.last_mut() {
-                if range.start <= last.end.saturating_add(65536)
-                    && range.end.saturating_sub(last.start) <= 2 * 1024 * 1024
-                {
-                    last.end = last.end.max(range.end);
-                    continue;
-                }
+            if let Some(last) = merged.last_mut()
+                && range.start <= last.end.saturating_add(65536)
+                && range.end.saturating_sub(last.start) <= 2 * 1024 * 1024
+            {
+                last.end = last.end.max(range.end);
+                continue;
             }
             merged.push(range);
         }

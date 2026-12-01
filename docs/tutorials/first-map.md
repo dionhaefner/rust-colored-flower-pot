@@ -39,7 +39,8 @@ rcfp serve -d demo-data/map.sqlite
 
 Leave that terminal running. In another terminal, visit
 `http://127.0.0.1:5000/keys`. It returns the `scene` and `band` key definitions.
-The server prints its selected port. Substitute it below if 5000 is occupied.
+The server prints its selected port. Use that port in the URLs and `connect`
+command below if 5000 is occupied.
 Visit `http://127.0.0.1:5000/datasets` to see the registered datasets, then open
 `http://127.0.0.1:5000/singleband/lagoon/red/preview.png?stretch_range=[0,3000]`.
 The image should match `demo-data/map.png`. Open `http://127.0.0.1:5000/apidoc` to explore
@@ -63,7 +64,8 @@ detail. The imagery is centered around longitude 12.36°, latitude 45.46°.
 
 The `connect` command exits after opening the viewer. Stop the tile server with
 Ctrl+C when finished.
-Continue with [building a catalog](catalog.md), or read
+Continue with [one of your own GeoTIFFs](../how-to/ingest.md#map-one-geotiff),
+[building a catalog](catalog.md), or read
 [rasters, keys, and metadata](../explanation/concepts.md).
 
 For errors or planning ingestion from your own filenames, follow

@@ -39,13 +39,13 @@ or fragment. Socketless Python requests need a `Host` header or `PUBLIC_URL`.
 Configure tile CORS for the map application's origin. Discovery and point JSON
 use metadata CORS.
 
-The bundled `/examples/leaflet.html`, `/examples/maplibre.html` and
-`/examples/openlayers.html` all consume these definitions in native mode.
-With the public SDK:
+The bundled Leaflet, MapLibre, and OpenLayers examples under `/explore/examples/`
+consume these definitions in native mode. This example imports the modules
+served at `/explore/sdk/` by `rcfp serve`:
 
 ```js
-import { Client } from "/sdk/index.js";
-import { leafletTileJSON } from "/sdk/integrations.js";
+import { Client } from "/explore/sdk/index.js";
+import { leafletTileJSON } from "/explore/sdk/integrations.js";
 
 const client = new Client("https://maps.example.com/imagery");
 await client.connect();

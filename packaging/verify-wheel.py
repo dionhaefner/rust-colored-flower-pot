@@ -13,8 +13,20 @@ import re
 import zipfile
 from pathlib import Path
 
+PYPI_FILE_LIMIT = 100 * 1024**2
+
+
+def check_pypi_size(path: Path) -> int:
+    size = path.stat().st_size
+    if size > PYPI_FILE_LIMIT:
+        raise ValueError(
+            f"{path.name} is {size} bytes and exceeds PyPI's 100 MiB limit"
+        )
+    return size
+
 
 def verify(path: Path, version: str | None = None) -> dict[str, object]:
+    file_size = check_pypi_size(path)
     with zipfile.ZipFile(path) as archive:
         if version is not None:
             assert path.name.startswith(f"rcfp-{version}-"), (
@@ -142,7 +154,7 @@ def verify(path: Path, version: str | None = None) -> dict[str, object]:
         "wheel": path.name,
         "version": metadata["Version"],
         "tags": tags,
-        "bytes": path.stat().st_size,
+        "bytes": file_size,
         "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
     }
 

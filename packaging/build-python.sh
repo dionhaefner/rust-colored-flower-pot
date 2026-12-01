@@ -39,4 +39,6 @@ cc -shared -fPIC -DPy_LIMITED_API=0x030C0000 -I"$include" \
     -Wl,--disable-new-dtags,-rpath,'$ORIGIN/runtime/lib' \
     -o "$output/rcfp/_native$suffix"
 
+"$python" "$root/packaging/compact_wheel_libs.py" \
+    "$output/rcfp/runtime" "$output/rcfp/_native$suffix"
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$output" "$python" -c 'import rcfp; print(rcfp.__all__)'

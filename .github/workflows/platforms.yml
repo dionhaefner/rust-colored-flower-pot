@@ -45,7 +45,7 @@ jobs:
           init-shell: bash
 
       - name: Install Rust toolchain
-        run: rustup toolchain install 1.88.0 --profile minimal --component clippy,rustfmt
+        run: rustup toolchain install 1.91.1 --profile minimal --component clippy,rustfmt
 
       - name: Locate GDAL runtime
         run: python tests/ci-gdal-env.py

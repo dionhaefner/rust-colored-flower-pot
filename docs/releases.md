@@ -5,6 +5,18 @@ identify your installed release. The protocol identity is independently 0.10.1.
 Published release notes describe changes relevant to application users and
 operators. Match them to the wheel/bundle validation results for your release.
 
+## 1.0.0rc2
+
+This is the public preview for RCFP 1.0. Try the live explorer, serve your own
+GeoTIFFs, or rehearse a Terracotta migration against a catalog copy.
+
+- [Install a preview wheel](how-to/install.md) for CPython 3.12–3.14.
+- [Make your first map](tutorials/first-map.md) with the bundled imagery, then
+  [serve your own GeoTIFF](how-to/ingest.md#map-one-geotiff).
+- [Try the Terracotta compatibility profile](how-to/upgrade-terracotta.md).
+- [Report an issue](support-policy.md#report-a-problem) with the version and steps
+  to reproduce it.
+
 ## Documented behavior
 
 - Native serving, Python/WSGI, browser exploration, and Lambda event/runtime

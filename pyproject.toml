@@ -13,6 +13,12 @@ dependencies = [
   "numpy>=2,<3",
 ]
 
+[project.urls]
+Documentation = "https://dionhaefner.github.io/rust-colored-flower-pot/"
+Repository = "https://github.com/dionhaefner/rust-colored-flower-pot"
+Issues = "https://github.com/dionhaefner/rust-colored-flower-pot/issues"
+Changelog = "https://dionhaefner.github.io/rust-colored-flower-pot/releases.html"
+
 [project.scripts]
 rcfp = "rcfp_cli:main"
 

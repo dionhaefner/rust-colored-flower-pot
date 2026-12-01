@@ -48,7 +48,7 @@ jobs:
             zstandard==0.25.0 \
             auditwheel==6.5.0 \
             patchelf==0.17.2.4
-          rustup toolchain install 1.88.0 --profile minimal
+          rustup toolchain install 1.91.1 --profile minimal
 
       - name: Check build failure diagnostics
         run: |
@@ -165,7 +165,7 @@ jobs:
 
       - name: Install Rust and build the core
         run: |
-          rustup toolchain install 1.88.0 --profile minimal
+          rustup toolchain install 1.91.1 --profile minimal
           cargo build --locked --release
           if [[ "$RUNNER_OS" == Windows ]]; then
             test -f target/release/rcfp.exe
@@ -310,7 +310,7 @@ jobs:
               raise AssertionError("missing raster unexpectedly opened")
           PYCODE
 
-          "$wheel_python" -m pip install "numpy>=2.2,<3" "Pillow>=11.3,<13"
+          "$wheel_python" -m pip install "numpy>=2.2,<3" "Pillow>=13,<14"
 
           if [[ "${{ matrix.platform.id }}" == linux-x86_64 && \
                 "${{ matrix.python-version }}" == 3.12 ]]; then

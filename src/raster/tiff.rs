@@ -675,10 +675,10 @@ impl Source {
                 .map(|i| ifd.samples_per_pixel() as usize - extra.len() + i + 1)
         });
         let mut requested = bands.to_vec();
-        if let Some(alpha) = alpha {
-            if !requested.contains(&alpha) {
-                requested.push(alpha);
-            }
+        if let Some(alpha) = alpha
+            && !requested.contains(&alpha)
+        {
+            requested.push(alpha);
         }
         let data = self.pixels(index, window, &requested).await?;
         let alpha_data = alpha
@@ -787,7 +787,7 @@ fn check_pixels(ifd: &ImageFileDirectory) -> crate::Result<()> {
     }
     let width = ifd.tile_width().ok_or("stripped TIFF")? as usize;
     let height = ifd.tile_height().ok_or("stripped TIFF")? as usize;
-    if width == 0 || height == 0 || width % 16 != 0 || height % 16 != 0 {
+    if width == 0 || height == 0 || !width.is_multiple_of(16) || !height.is_multiple_of(16) {
         return Err("invalid TIFF block dimensions".into());
     }
     let planes = if ifd.planar_configuration() == PlanarConfiguration::Planar {

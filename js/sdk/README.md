@@ -1,7 +1,9 @@
 # @rcfp/sdk
 
 Dependency-free ES modules and TypeScript declarations for RCFP. Import `Client`
-from `@rcfp/sdk`, or directly from `/sdk/index.js` on an `rcfp connect` server.
+from `@rcfp/sdk`, or directly from `/explore/sdk/index.js` on an `rcfp serve`
+server. A standalone viewer started with `rcfp connect HOST --port 5100`
+serves the module at `/sdk/index.js`.
 The package's support/version policy and complete usage instructions are in
 [the JavaScript reference](https://github.com/dionhaefner/rust-colored-flower-pot/blob/main/docs/reference/javascript.md).
 

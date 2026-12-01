@@ -27,8 +27,11 @@ Keep the old environment and its configuration. Install an RCFP wheel in a new
 [environment](install.md). Stop writers and make an engine-consistent catalog
 backup. For SQLite use the backup API, which includes committed WAL data:
 
+Download [backup_catalog.py](../examples/backup_catalog.py) to your working
+directory and set `existing.sqlite` to the path to your existing catalog.
+
 ```sh
-python docs/examples/backup_catalog.py existing.sqlite trial.sqlite
+python backup_catalog.py existing.sqlite trial.sqlite
 ```
 
 Use a restored copy for writes and initial exploration. Lazy metadata requests
@@ -75,11 +78,12 @@ actually use. Compare decoded images and their coverage/masks rather than PNG
 compression bytes. Verify supported writes by reopening the catalog with
 Terracotta, then test errors, remote credentials, and realistic concurrency.
 
-The downloadable [trial script](../examples/compatibility_trial.py) exercises
-public driver discovery and a native request against a copied catalog:
+Download [compatibility_trial.py](../examples/compatibility_trial.py) to your
+working directory. It exercises public driver discovery and a request against
+the copied catalog:
 
 ```sh
-RCFP_COMPAT_PROFILE=terracotta python docs/examples/compatibility_trial.py trial.sqlite
+RCFP_COMPAT_PROFILE=terracotta python compatibility_trial.py trial.sqlite
 ```
 
 Use your hosting system to switch its upstream from the old service to the trial

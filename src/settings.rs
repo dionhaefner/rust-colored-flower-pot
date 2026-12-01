@@ -35,14 +35,14 @@ pub fn var(name: impl AsRef<OsStr>) -> Result<String, std::env::VarError> {
     {
         return Ok("0".into());
     }
-    if let Some(key) = name.to_str().and_then(|s| s.strip_prefix("TC_")) {
-        if let Some(value) = SETTINGS.with(|s| s.borrow().get(key).cloned()) {
-            return match value {
-                Value::Null => Err(std::env::VarError::NotPresent),
-                Value::String(s) => Ok(s),
-                other => Ok(other.to_string()),
-            };
-        }
+    if let Some(key) = name.to_str().and_then(|s| s.strip_prefix("TC_"))
+        && let Some(value) = SETTINGS.with(|s| s.borrow().get(key).cloned())
+    {
+        return match value {
+            Value::Null => Err(std::env::VarError::NotPresent),
+            Value::String(s) => Ok(s),
+            other => Ok(other.to_string()),
+        };
     }
     std::env::var(name)
 }
@@ -97,10 +97,10 @@ pub fn parse(mut explicit: Map<String, Value>) -> crate::Result<Map<String, Valu
         }
     }
     for key in defaults.keys() {
-        if !explicit.contains_key(key) {
-            if let Ok(value) = std::env::var(format!("TC_{key}")) {
-                explicit.insert(key.clone(), Value::String(value));
-            }
+        if !explicit.contains_key(key)
+            && let Ok(value) = std::env::var(format!("TC_{key}"))
+        {
+            explicit.insert(key.clone(), Value::String(value));
         }
     }
     for old in [

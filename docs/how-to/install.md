@@ -1,20 +1,21 @@
 # Install RCFP
 
-Use CPython 3.12–3.14. Select a wheel for the operating system and architecture
-where it will run. An `abi3` wheel supports all three Python versions on that
-matching platform. See [artifact requirements](../reference/artifacts.md) and
-[platform support](../reference/support.md).
+Use CPython 3.12–3.14. Install from [PyPI](https://pypi.org/project/rcfp/)
+and let pip select the wheel for your platform. Release targets are Linux
+x86-64 and ARM64, macOS Intel and Apple Silicon, and Windows x86-64. The files
+for each release show the exact platform tags, including Linux glibc and macOS
+version requirements. See [platform support](../reference/support.md).
 
 ## Install a wheel
 
-Create an isolated environment, then install the wheel you obtained for your
-release. Replace the path below with the exact file. This guide does not depend
-on a package being available from PyPI.
+Create an isolated environment. The commands allow a preview release and
+require a prebuilt RCFP wheel. If pip cannot find a wheel, check the release
+files and your Python version, or follow the source build below.
 
 ```sh
 python3.12 -m venv .venv
 . .venv/bin/activate
-python -m pip install /path/to/rcfp-wheel.whl
+python -m pip install --pre --only-binary=rcfp rcfp
 rcfp --version
 rcfp --help
 ```
@@ -23,14 +24,19 @@ On Windows PowerShell:
 
 ```powershell
 py -3.12 -m venv .venv
-.venv\Scripts\python.exe -m pip install C:\downloads\rcfp-wheel.whl
+.venv\Scripts\python.exe -m pip install --pre --only-binary=rcfp rcfp
 .venv\Scripts\rcfp.exe --version
 .venv\Scripts\rcfp.exe --help
 ```
 
 Wheels bundle the native executable, shared core, and GDAL/PROJ libraries and data.
-Installation also supplies NumPy for array workflows. Open the bundled viewer
-with a local web browser.
+Installation also supplies NumPy for array workflows. If you use an unactivated
+Windows environment, run `rcfp` as `.venv\Scripts\rcfp.exe` and `python` as
+`.venv\Scripts\python.exe` in the examples. Continue to
+[your first map](../tutorials/first-map.md).
+
+For a specific version, use `rcfp==VERSION` in the install command. To use a
+downloaded wheel, pass its exact filename to `python -m pip install`.
 
 ## Install from source
 
@@ -46,7 +52,7 @@ The build uses Hatch and Hatch VCS for package versioning. Its pinned Rustup
 helper obtains the Rust toolchain in `rust-toolchain.toml`. The first build also
 downloads Python/Cargo dependencies and checksum-locked conda-forge native
 runtime archives. It does not create a conda environment. The current toolchain
-is Rust 1.88.0. A source-built wheel inherits the native requirements of its build
+is Rust 1.91.1. A source-built wheel inherits the native requirements of its build
 host. Release wheel repair determines the advertised platform tag.
 
 For a reusable artifact:
@@ -55,7 +61,7 @@ For a reusable artifact:
 python -m pip wheel --no-deps . --wheel-dir dist
 ```
 
-Install the exact resulting wheel file, as above. Use `RCFP_GDAL_CACHE` to reuse
+Install the exact resulting wheel file. Use `RCFP_GDAL_CACHE` to reuse
 verified native archives, `RCFP_GDAL_PREFIX` for an existing GDAL/PROJ prefix, and
 `RCFP_CARGO_OFFLINE=1` when the Cargo registry is already cached. Fully offline
 builds also require the Python build dependencies and native archives to be

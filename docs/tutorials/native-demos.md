@@ -32,11 +32,10 @@ extent and send someone a link to the view you chose.
 ![Natural color and NDVI for the same Sentinel-2 extent, with the band combinations and the NDVI color scale.](../_static/native-demos/explorer-rendering.svg)
 
 **Quick start.** Serve your catalog and connect to the bundled explorer.
-Choose **RGB composite** or **Expression** under **Display mode**. Use
-**Share view** to copy the extent and render settings.
+Choose **RGB composite** or **Expression** under **Display mode**.
 
 ```sh
-rcfp serve --source catalog.sqlite
+rcfp serve --source demo-data/map.sqlite
 # In another terminal
 rcfp connect localhost:5000 --local
 ```
@@ -56,8 +55,10 @@ rcfp connect localhost:5000 --local
 
 Select **lagoon / red** and choose **RGB composite**. Keep the map extent fixed,
 switch to **Expression**, then click **Use NDVI** and **Apply expression**.
-Under **Style**, choose **Viridis**. Use **Share view** and reopen the link in
-another tab to restore the map extent and expression.
+Under **Style**, choose **Viridis**. To try sharing, use **Share view** in the
+live explorer and reopen the link in another tab to restore the map extent and
+expression. Sharing requires an HTTPS explorer and a server reachable by the
+recipient. The loopback explorer hides **Share view**.
 
 </details>
 

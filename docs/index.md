@@ -5,8 +5,9 @@ native tile server, a browser client, Python and WSGI interfaces, and a named
 Terracotta 0.10.1 compatibility profile. Catalogs describe your data. The original
 raster files stay where you put them.
 
-- [Create your first raster map](tutorials/first-map.md) with the bundled imagery.
-- <a href="explore/index.html">Open the explorer</a> and connect to an RCFP or Terracotta server.
+- <a href="demo/index.html">Try the live demo</a> with public satellite imagery and elevation data.
+- [Install RCFP](how-to/install.md) and [create your first raster map](tutorials/first-map.md) with the bundled imagery.
+- [Serve your own GeoTIFF](how-to/ingest.md#map-one-geotiff) and open it in the explorer.
 - [Browse the feature demos](tutorials/native-demos.md) for rendering, catalogs, and integration.
 - [Upgrade from Terracotta](how-to/upgrade-terracotta.md) with a migration and rollback plan.
 - [Read why RCFP was built](explanation/why-rcfp.md) for deployment and performance tradeoffs.

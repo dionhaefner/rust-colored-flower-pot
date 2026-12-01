@@ -2,6 +2,7 @@
 
 import argparse
 import email
+import json
 import tarfile
 import tomllib
 import zipfile
@@ -159,6 +160,13 @@ def main():
             archive.extractfile(prefix + "PKG-INFO").read()
         )
         assert package["Metadata-Version"] == "2.4"
+        reference = json.load(
+            archive.extractfile(prefix + "docs/_generated/version.json")
+        )
+        assert package["Version"] == reference["version"], (
+            package["Version"],
+            reference["version"],
+        )
     with zipfile.ZipFile(args.wheel) as archive:
         assert not any(
             name.startswith(
@@ -168,6 +176,14 @@ def main():
         )
         assert "rcfp/_version.py" in archive.namelist()
         assert "rcfp/stac.py" in archive.namelist()
+        metadata_name = next(
+            name for name in archive.namelist() if name.endswith(".dist-info/METADATA")
+        )
+        wheel = email.message_from_bytes(archive.read(metadata_name))
+        assert package["Version"] == wheel["Version"], (
+            package["Version"],
+            wheel["Version"],
+        )
     print("Source docs, wheel boundary, and Hatch VCS requirements verified")
 
 

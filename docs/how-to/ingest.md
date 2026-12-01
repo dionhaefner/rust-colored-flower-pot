@@ -5,6 +5,37 @@ comes from a manifest, directory hierarchy, or external database. Ingestion
 registers paths and computes metadata. It does not upload or duplicate raster
 files. Make those paths reachable by the serving process.
 
+## Map one GeoTIFF
+
+With [RCFP installed](install.md), save this as `register.py` in a writable
+directory. Replace `my-image.tif` with one of your GeoTIFFs, using an absolute
+path if the file is elsewhere. Choose a new catalog filename for each trial.
+
+```python
+from pathlib import Path
+import rcfp
+
+store = rcfp.DataStore("my-map.sqlite")
+store.create(["scene", "band"])
+store.insert(["my-scene", "band1"], Path("my-image.tif").resolve(strict=True))
+```
+
+```sh
+python register.py
+rcfp serve -d my-map.sqlite
+```
+
+Leave the server running and use the same environment in a second terminal:
+
+```sh
+rcfp connect localhost:5000 --local
+```
+
+Use the port printed by `serve` if it differs. Choose **my-scene / band1** in
+**Layers** to display the first band. Open **Details** to see its metadata or
+use **Style** to adjust the contrast. For a multiband file, see
+[binding physical bands to names](../reference/layers.md#ingest-existing-imagery).
+
 ## Match filenames
 
 ```sh
@@ -37,19 +68,10 @@ open during metadata computation. The `terracotta` profile instead warns
 on key-name mismatches, writes positionally, commits each successful insert, and
 can retain previous metadata when replacing without new metadata.
 
-## Register arbitrary paths
+## Register files from a manifest
 
-```python
-from pathlib import Path
-import rcfp
-
-store = rcfp.DataStore("new-catalog.sqlite")
-store.create(["scene", "band"])
-store.insert(["lagoon", "red"], Path("docs/examples/data/red.tif").resolve())
-metadata = store.get_metadata(["lagoon", "red"])
-```
-
-Create only a new catalog. Individual calls commit separately. Use
+Use `DataStore.insert` as above for each keyed path in your manifest.
+Individual calls commit separately. Use
 `DataStore.batch` for an atomic insert/delete batch. Each operation has its own
 `operation`, `keys`, and `raster` fields as described in
 [the native Python reference](../reference/python.md). A compatibility driver

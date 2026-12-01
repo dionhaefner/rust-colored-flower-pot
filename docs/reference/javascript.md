@@ -2,7 +2,7 @@
 
 `@rcfp/sdk` is a dependency-free ES module package with TypeScript declarations.
 Applications import `index.js` and `integrations.js` without depending on viewer code. RCFP embeds the same files in its native executable and wheels.
-Start `rcfp serve` exposes them under `/explore/sdk/`. A standalone viewer started
+`rcfp serve` exposes them under `/explore/sdk/`. A standalone viewer started
 with `rcfp connect HOST --port 5100` serves them at `/sdk/`. Both use a bundled
 Natural Earth basemap by default.
 
@@ -16,14 +16,16 @@ npm install ./js/sdk
 
 For a browser without a bundler, import from your viewer server, or copy the SDK
 package into your application's static directory. Serve modules over HTTP(S).
-Public `/sdk/` files permit cross-origin module imports.
+The served SDK files permit cross-origin module imports. The examples below
+use `/explore/sdk/` from `rcfp serve`. For a page on a different origin, use
+the full module URL, such as `http://127.0.0.1:5000/explore/sdk/index.js`.
 RCFP artifacts contain the package. Independent SDK tags drive npm publication
 after qualification, as described in [testing and releases](../how-to/release-sdk.md).
 There is no requirement to install a UI framework or mapping
 library to use the client.
 
 ```js
-import { Client } from "/sdk/index.js";
+import { Client } from "/explore/sdk/index.js";
 const client = new Client("http://127.0.0.1:5000", { profile: "native" });
 await client.connect();
 const { keys, layers } = await client.discover();
@@ -97,7 +99,7 @@ import {
   leafletLayer,
   mapLibreSource,
   openLayersSource,
-} from "/sdk/integrations.js";
+} from "/explore/sdk/integrations.js";
 const leafletTiles = leafletLayer(L, client, render);
 const mapLibreRaster = mapLibreSource(client, render);
 const openLayersTiles = openLayersSource(ol, client, render);
@@ -170,7 +172,7 @@ Fetch cancellation rejects with `AbortError`. `RcfpError` distinguishes `http`
 `profile`, `contract` and `state` failures. No retry is implicit.
 
 ```js
-import { LatestRequest } from "/sdk/index.js";
+import { LatestRequest } from "/explore/sdk/index.js";
 const current = new LatestRequest();
 const metadata = await current.run((signal) =>
   client.metadata(keys, { signal }),
@@ -195,7 +197,7 @@ a real browser, rather than relying on command-line HTTP success.
 ## Shared state and revisions
 
 ```js
-import { createState, encodeState, restoreState } from "/sdk/index.js";
+import { createState, encodeState, restoreState } from "/explore/sdk/index.js";
 const state = await createState({
   baseUrl: client.baseUrl,
   profile: client.profile,
