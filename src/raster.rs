@@ -171,7 +171,25 @@ impl Gdal {
             let library = if let Some(library) = GDAL_LIBRARY.get() {
                 library
             } else {
-                let library = Library::new(&path).map_err(|error| {
+                #[cfg(windows)]
+                let library = {
+                    use libloading::os::windows::{
+                        LOAD_LIBRARY_SEARCH_DEFAULT_DIRS, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR,
+                        Library as WindowsLibrary,
+                    };
+                    let absolute = std::path::absolute(&path).map_err(|error| {
+                        format!("could not resolve GDAL runtime {}: {error}", path.display())
+                    })?;
+                    // Resolve dependencies from the bundled DLL directory and the host's DLL directories.
+                    WindowsLibrary::load_with_flags(
+                        absolute,
+                        LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS,
+                    )
+                    .map(Library::from)
+                };
+                #[cfg(not(windows))]
+                let library = Library::new(&path);
+                let library = library.map_err(|error| {
                     format!("could not load GDAL runtime {}: {error}", path.display())
                 })?;
                 let _ = GDAL_LIBRARY.set(library);

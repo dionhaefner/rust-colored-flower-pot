@@ -18,7 +18,7 @@ __protocol_version__ = "0.10.1"
 __path__ = extend_path(__path__, __name__)
 
 # Editable wheels load Python code from the checkout and native files from the wheel.
-_NATIVE_SUFFIX = ".abi3.pyd" if os.name == "nt" else ".abi3.so"
+_NATIVE_SUFFIX = ".pyd" if os.name == "nt" else ".abi3.so"
 _PACKAGE_ROOT = Path(__file__).resolve().parent
 for _candidate in map(Path, __path__):
     if (_candidate / ("_native" + _NATIVE_SUFFIX)).is_file() and (

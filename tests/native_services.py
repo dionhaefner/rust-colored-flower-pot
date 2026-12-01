@@ -66,7 +66,9 @@ def main():
             path = folder / row["file"]
             assert digest(path) == row["sha256"], path
             fixtures[row.get("id", path.stem)] = path
-    assert digest(binary) == digest(Path(rcfp.__file__).parent / "runtime/bin/rcfp"), (
+    executable_name = "rcfp.exe" if os.name == "nt" else "rcfp"
+    installed_binary = Path(rcfp.__file__).parent / "runtime/bin" / executable_name
+    assert digest(binary) == digest(installed_binary), (
         "Installed wheel and executable must match"
     )
     settings = {

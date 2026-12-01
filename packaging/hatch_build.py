@@ -99,11 +99,12 @@ class CustomBuildHook(BuildHookInterface):
             )
 
         runtime = staged / "rcfp" / "runtime"
-        extensions = list((staged / "rcfp").glob("_native*"))
-        if not runtime.is_dir() or len(extensions) != 1:
+        suffix = ".pyd" if sys.platform == "win32" else ".abi3.so"
+        extension = staged / "rcfp" / ("_native" + suffix)
+        if not runtime.is_dir() or not extension.is_file():
             raise RuntimeError("native package stage is incomplete")
         build_data["force_include"][str(runtime)] = "rcfp/runtime"
-        build_data["force_include"][str(extensions[0])] = f"rcfp/{extensions[0].name}"
+        build_data["force_include"][str(extension)] = f"rcfp/{extension.name}"
         platform_tag = sysconfig.get_platform().replace("-", "_").replace(".", "_")
         if sys.platform == "darwin":
             architecture = platform.machine()

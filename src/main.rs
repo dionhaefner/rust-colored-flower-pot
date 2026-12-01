@@ -334,7 +334,8 @@ fn print_help() {
 fn configure_gdal_runtime() {
     if let Some(root) = bundled_runtime_root() {
         let library_dir = root.join("lib");
-        if let Some(library) = find_named_file(&library_dir, "libgdal") {
+        let gdal_prefix = if cfg!(windows) { "gdal" } else { "libgdal" };
+        if let Some(library) = find_named_file(&library_dir, gdal_prefix) {
             set_default_env_os("TERRACOTTA_GDAL_LIBRARY", library.as_os_str());
         }
         set_default_env_os("GDAL_DATA", root.join("share/gdal").as_os_str());

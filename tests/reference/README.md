@@ -71,8 +71,8 @@ The reference's own baseline needs disposable MySQL and PostgreSQL services:
 python tests/reference/upstream.py --reference-python .venv-reference/bin/python --mysql-server root:rcfp-ci@127.0.0.1:3306 --postgresql-server postgres:rcfp-ci@127.0.0.1:5432 --out build/reference-baseline
 ```
 
-This expects 526 passes and two known ANSI logging capture failures out of 528
-cases, with six remote-SQLite mock cases explicitly excluded. Additional failures,
+The baseline runs 528 cases and allows the two known ANSI logging capture cases
+to pass or fail. It excludes six remote-SQLite mock cases. Any other failures,
 errors, skips, or a changed case count fail the baseline. These checks establish
 the reference environment. Their passes are not RCFP product passes. Native S3
 behavior is checked through socket/service tests rather than Python boto mocks.
