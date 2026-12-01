@@ -894,6 +894,37 @@ impl Gdal {
         self.create_grid_warp(source, bounds, size, resampling, &self.target_crs, false)
     }
 
+    fn wrapped_longitude(&self, source: DatasetHandle) -> Result<Option<(f64, f64)>> {
+        unsafe {
+            let spatial_ref: unsafe extern "C" fn(DatasetHandle) -> *mut c_void =
+                self.symbol(b"GDALGetSpatialRef\0")?;
+            let geographic: unsafe extern "C" fn(*mut c_void) -> c_int =
+                self.symbol(b"OSRIsGeographic\0")?;
+            let angular_units: unsafe extern "C" fn(*mut c_void, *mut *mut c_char) -> f64 =
+                self.symbol(b"OSRGetAngularUnits\0")?;
+            let crs = spatial_ref(source);
+            let mut transform = [0.; 6];
+            if crs.is_null()
+                || geographic(crs) == 0
+                || (self.geo_transform)(source, transform.as_mut_ptr()) != 0
+            {
+                return Ok(None);
+            }
+            let period = std::f64::consts::TAU / angular_units(crs, ptr::null_mut());
+            let x = transform[1] * (self.raster_x_size)(source) as f64;
+            let y = transform[2] * (self.raster_y_size)(source) as f64;
+            let west = transform[0] + x.min(0.) + y.min(0.);
+            let east = transform[0] + x.max(0.) + y.max(0.);
+            let edge = period / 2. + period * 1e-12;
+            Ok((west < -edge || east > edge).then_some(((west + east) / 2., period)))
+        }
+    }
+
+    fn wrap_mercator_edge(&self, source: DatasetHandle, bounds: [f64; 4]) -> Result<bool> {
+        let edge = std::f64::consts::PI * 6_378_137. - 1e-6;
+        Ok((bounds[0] <= -edge || bounds[2] >= edge) && self.wrapped_longitude(source)?.is_some())
+    }
+
     fn create_grid_warp(
         &self,
         source: DatasetHandle,
@@ -903,6 +934,14 @@ impl Gdal {
         target_crs: &str,
         native_values: bool,
     ) -> Result<VsiDatasetGuard> {
+        let center_long = if !crate::compatibility::CompatibilityProfile::current().is_terracotta()
+            && target_crs.eq_ignore_ascii_case("EPSG:3857")
+            && self.wrap_mercator_edge(source, bounds)?
+        {
+            "INSERT_CENTER_LONG=TRUE"
+        } else {
+            "INSERT_CENTER_LONG=FALSE"
+        };
         let destination = CString::new(format!(
             "/vsimem/rcfp-warp-{}-{}.vrt",
             std::process::id(),
@@ -914,10 +953,9 @@ impl Gdal {
             "VRT".to_owned(),
             "-t_srs".to_owned(),
             target_crs.to_owned(),
-            // Rasterio's WarpedVRT transformer does not insert CENTER_LONG.
-            // GDALWarp's default otherwise changes antimeridian mask coverage.
+            // Only native edge tiles use GDAL's longitude recentering.
             "-to".to_owned(),
-            "INSERT_CENTER_LONG=FALSE".to_owned(),
+            center_long.to_owned(),
             "-te".to_owned(),
             bounds[0].to_string(),
             bounds[1].to_string(),
@@ -1317,6 +1355,25 @@ pub fn tile_exists(bounds: [f64; 4], x: f64, y: f64, z: u32) -> bool {
     let northwest = lon_lat_tile(bounds[0], bounds[3], z);
     let southeast = lon_lat_tile(bounds[2], bounds[1], z);
     northwest.0 <= x && x <= southeast.0 && northwest.1 <= y && y <= southeast.1
+}
+
+pub fn native_tile_x(bounds: [f64; 4], x: f64, y: f64, z: u32) -> Option<f64> {
+    if z > 1023 {
+        return None;
+    }
+    let columns = 2.0f64.powi(z as i32);
+    let [west, south, east, north] = bounds;
+    let east = if east < west { east + 360.0 } else { east };
+    let first = ((west + 180.0) / 360.0 * columns).floor();
+    let last = ((east + 180.0) / 360.0 * columns).floor();
+    let (_, top) = lon_lat_tile(0.0, north, z);
+    let (_, bottom) = lon_lat_tile(0.0, south, z);
+    if !(0.0 <= x && x < columns && top <= y && y <= bottom) {
+        return None;
+    }
+    [x, x + columns, x - columns]
+        .into_iter()
+        .find(|&column| first <= column && column <= last)
 }
 
 fn lon_lat_tile(longitude: f64, latitude: f64, zoom: u32) -> (f64, f64) {

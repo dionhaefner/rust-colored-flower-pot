@@ -71,7 +71,9 @@ keyed rendering adapters in both profiles.
 The coordinate transforms into each source CRS and selects its containing
 native affine cell. Pixel coordinates include the top/left boundary and exclude
 the bottom/right boundary. No overview, display stretch, palette or interpolated
-tile sample participates. Longitude is not wrapped. Invalid coordinates return 400. Missing datasets return 404. A valid coordinate outside a source returns
+tile sample participates. A geographic raster spanning the antimeridian uses
+the equivalent longitude in its source grid. Invalid coordinates return 400.
+Missing datasets return 404. A valid coordinate outside a source returns
 200 with `valid=false` and null values, as do nodata, nonfinite samples, masks
 and nonpositive or nonfinite alpha. Positive fractional alpha remains valid.
 

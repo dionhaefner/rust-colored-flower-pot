@@ -362,7 +362,10 @@ impl Gdal {
             let projection: unsafe extern "C" fn(DatasetHandle) -> *const c_char =
                 self.symbol(b"GDALGetProjectionRef\0")?;
             let coordinates = Coordinates::new_to(self, c"EPSG:4326".as_ptr(), projection(source))?;
-            let [x, y] = coordinates.point(point)?;
+            let [mut x, y] = coordinates.point(point)?;
+            if let Some((center, period)) = self.wrapped_longitude(source)? {
+                x += ((center - x) / period - 0.5).ceil() * period;
+            }
             let mut affine = [0.; 6];
             if (self.geo_transform)(source, affine.as_mut_ptr()) != 0 {
                 return Err("point inspection requires an affine source".into());
