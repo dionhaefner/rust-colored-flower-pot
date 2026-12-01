@@ -126,8 +126,11 @@ the expected out-of-bounds error. Full/sample/chunk metadata are compared with
 the pinned oracle. Deliberate native rotated hull changes use independent affine
 pixel-square geometry. Existing narrow metadata acceptance bounds remain explicit.
 Raw array shape, dtype, mask, and valid values are checked separately, followed
-by exact decoded singleband/compute/RGB and partial-channel RGB images. Native
-transparent-image dimensions use their own documented expectation.
+by exact decoded singleband/compute/RGB and partial-channel RGB images. For native
+partial-channel RGB previews, Rasterio supplies the union of the input extents
+and Terracotta reads each channel on that common Web Mercator grid. The Terracotta
+profile uses the pinned HTTP reference. Native transparent-image dimensions use
+their own documented expectation.
 
 The runner copies the shared library before execution and records its hash,
 source identities, fixture recipes/hashes, oracle identity, per-case arrays,
