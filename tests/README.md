@@ -65,10 +65,11 @@ expectations in this directory. Use fresh output directories under ignored
 | Viewer, SDK maps, STAC, native services, and Python compute | `tests/browser_contracts.py` and the feature runners documented below                                                          | Chromium against the installed server   |
 | BigTIFF offsets, range reads and sustained load             | `tests/large_raster_contracts.py` and `tests/resource_contracts.py`                                                            | BigTIFF and sustained load on full runs |
 
-Pull request checks, full manual runs, and Python releases cover the full
-supported platform and runtime matrices. Pushes to `main` use Linux x86-64,
-Python 3.12, and Node 22. See the [contributor guide](../docs/contributing.md#continuous-integration)
-for triggers and artifact handoffs.
+Pull request checks depend on the files changed. Full manual runs and Python
+releases cover the supported platform and runtime matrices. Pushes to `main`
+use Linux x86-64, Python 3.12, and Node 22. The
+[contributor guide](../docs/contributing.md#continuous-integration) lists the
+checks by path and explains the artifact handoffs.
 
 To run the Python unit tests in a development environment with Python 3.12:
 
@@ -266,9 +267,9 @@ source blocks and masks, and compares rendered tiles from the original, local
 derivative, and a byte-range HTTP server. It requires an actual range request
 above 4 GiB. `resource_contracts.py` repeatedly requests a real tile with
 concurrent clients, checks image stability and error recovery, and bounds RSS
-and file descriptor growth. These larger checks run on pull requests, full
-manual runs, and Python release tags. CI retains the reports without uploading
-the multi-GB fixture.
+and file descriptor growth. These larger checks run when a PR changes raster
+code, and on full CI runs and Python release tags. CI retains the reports
+without uploading the multi-GB fixture.
 
 ## Real map-navigation performance
 

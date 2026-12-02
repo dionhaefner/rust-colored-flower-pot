@@ -14,6 +14,18 @@ on:
       full:
         type: boolean
         default: false
+      installed:
+        type: boolean
+        default: true
+      python-matrix:
+        type: boolean
+        default: false
+      browser:
+        type: boolean
+        default: true
+      docs:
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -109,7 +121,7 @@ jobs:
         run: python packaging/verify-wheel.py build/ci/wheel/*.whl
 
       - name: Check editable install on Linux
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && inputs.installed
         run: |
           RCFP_BUNDLE_DIR="$PWD/build/ci/wheel-bundle" python -m pip install --no-deps -e .
           python -I tests/wheel_smoke.py --editable-root "$PWD/python"
@@ -131,13 +143,14 @@ jobs:
 
   installed:
     name: Installed wheel on Python ${{ matrix.python }}
+    if: inputs.installed
     needs: build
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        python: ${{ fromJSON(inputs.full && '["3.12", "3.13", "3.14"]' || '["3.12"]') }}
+        python: ${{ fromJSON((inputs.full || inputs.python-matrix) && '["3.12", "3.13", "3.14"]' || '["3.12"]') }}
     defaults:
       run:
         shell: bash
@@ -183,7 +196,7 @@ jobs:
         run: bash .github/scripts/test-wheel.sh compatibility "$WHEEL_PYTHON" "$WHEEL" "$TARGET_PLATFORM"
 
       - name: Verify documentation examples on this runtime
-        if: inputs.platform != 'linux-x86_64' || matrix.python != '3.12'
+        if: inputs.platform != 'linux-x86_64' || matrix.python != '3.12' || !inputs.docs
         run: |
           "$WHEEL_PYTHON" docs/tools/generate_reference.py
           "$WHEEL_PYTHON" docs/tools/verify.py --out build/ci/wheel-tests/docs-examples
@@ -222,14 +235,15 @@ jobs:
           retention-days: 14
 
   browser:
-    if: inputs.platform == 'linux-x86_64'
+    if: inputs.platform == 'linux-x86_64' && inputs.browser
     needs: build
     uses: ./.github/workflows/browser.yml
     with:
       wheel-artifact: dist-${{ inputs.platform }}
+      wheel-contracts: ${{ inputs.installed }}
 
   docs:
-    if: inputs.platform == 'linux-x86_64'
+    if: inputs.platform == 'linux-x86_64' && inputs.docs
     needs: build
     uses: ./.github/workflows/docs.yml
     with:

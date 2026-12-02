@@ -6,6 +6,18 @@ on:
       full:
         type: boolean
         default: false
+      installed:
+        type: boolean
+        default: true
+      python-matrix:
+        type: boolean
+        default: false
+      browser:
+        type: boolean
+        default: true
+      docs:
+        type: boolean
+        default: true
       release-version:
         type: string
 
@@ -20,6 +32,10 @@ jobs:
       runner: ubuntu-24.04
       platform: linux-x86_64
       full: ${{ inputs.full }}
+      installed: ${{ inputs.installed }}
+      python-matrix: ${{ inputs.python-matrix }}
+      browser: ${{ inputs.browser }}
+      docs: ${{ inputs.docs }}
       release-version: ${{ inputs.release-version }}
 
   other-platforms:

@@ -6,6 +6,10 @@ on:
       wheel-artifact:
         description: Repaired Linux wheel artifact from this run. An SDK tag builds from its commit.
         type: string
+      wheel-contracts:
+        description: Run the native services, Python compute, and nginx contracts.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -69,7 +73,7 @@ jobs:
             --wheel build/ci/wheel/*.whl --browser --out build/ci/browser/stac
 
       - name: Check map services and Python compute in Chromium
-        if: inputs.wheel-artifact != ''
+        if: inputs.wheel-contracts
         run: |
           python -m pip install -r tests/requirements-wheel-features.txt
           python tests/native_services.py --binary "$RCFP_BINARY" \
@@ -78,7 +82,7 @@ jobs:
             --wheel build/ci/wheel/*.whl --browser --out build/ci/browser/python-compute
 
       - name: Check request costs and rendered cache through nginx
-        if: inputs.wheel-artifact != ''
+        if: inputs.wheel-contracts
         run: |
           python tests/request_cost.py --binary "$RCFP_BINARY" --out build/ci/browser/request-cost
           sudo apt-get update

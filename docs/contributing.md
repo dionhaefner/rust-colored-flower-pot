@@ -69,12 +69,19 @@ Markdown/YAML/JSON/HTML/CSS/JavaScript and lint applicable source. Rust hooks us
 
 ## Continuous integration
 
-Open **CI** in GitHub Actions for the pull request checks. Each update runs all
-five wheel targets on Python 3.12–3.14, the native platform and Lambda matrices,
-the Node 20/22/24 SDK checks, raster and SQL integration, source archive
-installation, and BigTIFF and sustained-load tests. CI skips pull requests that
-only change `AGENTS.md` or GitHub issue and pull request templates. A new commit
-cancels the superseded run.
+Open **CI** in GitHub Actions for the pull request checks. **Select CI checks**
+lists the checks for the cumulative PR diff. A new commit cancels the superseded
+run. Mixed changes run the checks for each area.
+
+| Changes                                                 | Checks                                                                                                             |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Documentation                                           | Strict Sphinx build, local links, and examples using the Linux wheel                                               |
+| JavaScript SDK                                          | Node 20/22/24 package checks and Chromium                                                                          |
+| Demo viewer                                             | Chromium and the separately filtered Lambda demo and cloud host checks                                             |
+| Rust                                                    | Linux native, installed wheel, Chromium, raster, and SQL checks. Raster code also runs BigTIFF and sustained load. |
+| Python package                                          | Unit tests, Linux wheels on Python 3.12–3.14, and Chromium                                                         |
+| CI, shared packaging, native ABI, or unclassified paths | Full suite, including all five wheel targets, both Lambda architectures, and source archive installation           |
+| Contributor instructions or GitHub templates            | Path selection only                                                                                                |
 
 Pushes to `main` run the Linux x86-64 checks with Python 3.12 and Node 22. Docs
 and Chromium use the same repaired wheel. Select **Run workflow** with **full**

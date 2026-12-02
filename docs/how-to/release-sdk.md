@@ -8,9 +8,9 @@ server or publish Python artifacts.
 
 ## Test gates
 
-Pull request CI, full manual runs, and Python releases check the package on all
-three Node versions and run Chromium against the repaired Linux wheel. Pushes
-to `main` use Node 22. An SDK tag runs all three Node versions and builds a
+SDK changes in pull requests, full manual runs, and Python releases check the
+package on all three Node versions and run Chromium against the repaired Linux
+wheel. Pushes to `main` use Node 22. An SDK tag runs all three Node versions and builds a
 server from the tagged commit for Chromium. Both gates must pass before publishing.
 
 | Gate                                       | Purpose                                                                                                                                                   |

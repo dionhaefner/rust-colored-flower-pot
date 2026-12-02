@@ -2,12 +2,6 @@ name: CI
 
 on:
   pull_request:
-    paths-ignore:
-      - AGENTS.md
-      - ".github/ISSUE_TEMPLATE/**"
-      - ".github/PULL_REQUEST_TEMPLATE/**"
-      - ".github/PULL_REQUEST_TEMPLATE.md"
-      - ".github/pull_request_template.md"
   push:
     branches:
       - main
@@ -26,28 +20,66 @@ permissions:
   contents: read
 
 jobs:
+  scope:
+    name: Select CI checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      plan: ${{ steps.scope.outputs.plan }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+      - name: Check path rules
+        run: python3 -m unittest discover -s .github/scripts
+      - name: Select checks
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          FULL_REQUESTED: ${{ inputs.full == true }}
+        run: python3 .github/scripts/ci_scope.py
+
   python-tests:
+    needs: scope
+    if: fromJSON(needs.scope.outputs.plan).python
     uses: ./.github/workflows/python-tests.yml
 
   native:
+    needs: scope
+    if: fromJSON(needs.scope.outputs.plan).native
     uses: ./.github/workflows/platforms.yml
     with:
-      full: ${{ github.event_name == 'pull_request' || inputs.full == true }}
+      full: ${{ fromJSON(needs.scope.outputs.plan).full }}
 
   wheels:
+    needs: scope
+    if: >-
+      fromJSON(needs.scope.outputs.plan).wheel_tests ||
+      fromJSON(needs.scope.outputs.plan).browser ||
+      fromJSON(needs.scope.outputs.plan).docs
     uses: ./.github/workflows/wheels.yml
     with:
-      full: ${{ github.event_name == 'pull_request' || inputs.full == true }}
+      full: ${{ fromJSON(needs.scope.outputs.plan).full }}
+      installed: ${{ fromJSON(needs.scope.outputs.plan).wheel_tests }}
+      python-matrix: ${{ fromJSON(needs.scope.outputs.plan).wheel_python_matrix }}
+      browser: ${{ fromJSON(needs.scope.outputs.plan).browser }}
+      docs: ${{ fromJSON(needs.scope.outputs.plan).docs }}
 
   integration:
+    needs: scope
+    if: fromJSON(needs.scope.outputs.plan).integration
     uses: ./.github/workflows/integration.yml
     with:
-      full: ${{ github.event_name == 'pull_request' || inputs.full == true }}
+      full: ${{ fromJSON(needs.scope.outputs.plan).large_raster }}
 
   sdk:
+    needs: scope
+    if: fromJSON(needs.scope.outputs.plan).sdk
     uses: ./.github/workflows/sdk.yml
     with:
-      full: ${{ github.event_name == 'pull_request' || inputs.full == true }}
+      full: ${{ fromJSON(needs.scope.outputs.plan).sdk_matrix }}
 
   publish-docs:
     needs: wheels
