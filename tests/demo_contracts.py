@@ -24,7 +24,8 @@ from http.server import (
     ThreadingHTTPServer,
 )
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
+from uuid import UUID
 
 from PIL import Image, ImageColor
 from playwright.sync_api import expect, sync_playwright
@@ -316,15 +317,33 @@ def main():
         checks.append("persistent-runtime-decodes-all-scenes-and-enforces-cors")
 
         demo = site_root / "project/demo"
-        helper("export-viewer").export(
-            demo, f"http://127.0.0.1:{api.server_port}", "demo-fixtures"
-        )
+        endpoint = f"http://127.0.0.1:{api.server_port}"
+        presence = endpoint + "/presence/"
+        export = helper("export-viewer").export
+        export(demo, endpoint, "demo-fixtures", presence)
+        explore = site_root / "project/explore"
+        export(explore)
+        assert not (explore / "presence.js").exists()
+        assert "demo-info" not in (explore / "index.html").read_text()
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(
                 headless=True, args=["--no-sandbox", "--enable-unsafe-swiftshader"]
             )
             try:
                 page = browser.new_page(viewport={"width": 1280, "height": 900})
+                heartbeats = []
+
+                def respond_to_heartbeat(route):
+                    request = route.request
+                    assert request.method == "POST"
+                    assert request.headers["origin"] == origin
+                    heartbeats.append(UUID(request.post_data))
+                    route.fulfill(
+                        json={"active_sessions": 2},
+                        headers={"Access-Control-Allow-Origin": origin},
+                    )
+
+                page.route(presence, respond_to_heartbeat)
                 positron = "https://tiles.openfreemap.org/styles/positron"
                 page.route(
                     positron,
@@ -356,6 +375,16 @@ def main():
                     lambda response: responses.append((response.url, response.status)),
                 )
                 page.goto(origin + "/project/demo/", wait_until="networkidle")
+                expect(page.locator("#demo-sessions")).to_have_text("2 active sessions")
+                assert len(heartbeats) == 1 and heartbeats[0].version == 4
+                demo_info = page.get_by_role("navigation", name="Live demo")
+                expect(demo_info.get_by_role("link", name="GitHub")).to_have_attribute(
+                    "href", "https://github.com/dionhaefner/rust-colored-flower-pot"
+                )
+                demo_info.get_by_text("Cloud setup", exact=True).click()
+                expect(demo_info.get_by_text("x86_64", exact=False)).to_be_visible()
+                demo_info.get_by_text("Cloud setup", exact=True).click()
+                checks.append("demo-only-cloud-links-and-anonymous-session-heartbeat")
                 expect(page.locator(".leaflet-control-attribution")).to_contain_text(
                     "Contains modified Copernicus Sentinel data 2021"
                 )
@@ -382,6 +411,32 @@ def main():
                 page.keyboard.press("Escape")
                 expect(scene).to_be_focused()
                 expect(choices).to_be_hidden()
+                page.get_by_role("tab", name="Style").click()
+                for channel in ("Red", "Green", "Blue"):
+                    expect(
+                        page.get_by_label(f"{channel} contrast minimum")
+                    ).to_be_visible()
+                transform = "gamma r 1.2 saturation 1.25"
+                correction = page.get_by_label("Color transform", exact=True)
+                correction.fill(transform)
+                with page.expect_response(
+                    lambda response: (
+                        "/rgb/lagoon/" in response.url
+                        and parse_qs(urlsplit(response.url).query).get(
+                            "color_transform"
+                        )
+                        == [transform]
+                        and response.status == 200
+                    )
+                ):
+                    correction.press("Tab")
+                expect(page.locator("#workspace")).to_have_attribute(
+                    "aria-busy", "false"
+                )
+                for element in page.locator("#rgb-contrast input[type=number]").all():
+                    value = element.input_value()
+                    assert value == format(float(value), ".5g"), value
+                page.get_by_role("tab", name="Layers", exact=False).click()
                 held_tiles = []
                 singleband_tiles = re.compile(
                     r"/singleband/lagoon/red/\d+/\d+/\d+\.png\?"
@@ -391,13 +446,26 @@ def main():
                 mode.select_option("singleband")
                 raster_layers = page.locator(".leaflet-tile-pane > .leaflet-layer")
                 expect(raster_layers).to_have_count(2)
-                expect(raster_layers.first).to_have_css("opacity", "0.8")
+                expect(raster_layers.first).to_have_css("opacity", "1")
                 expect(raster_layers.last).to_have_css("opacity", "0")
                 page.unroute(singleband_tiles)
                 for route in held_tiles:
                     route.continue_()
                 expect(raster_layers).to_have_count(1)
-                expect(raster_layers.first).to_have_css("opacity", "0.8")
+                expect(raster_layers.first).to_have_css("opacity", "1")
+
+                zoom_requests = []
+                page.route(singleband_tiles, lambda route: zoom_requests.append(route))
+                with page.expect_request(singleband_tiles):
+                    page.get_by_role("button", name="Zoom in").click()
+                expect(
+                    raster_layers.locator(".leaflet-tile-loaded").first
+                ).to_be_visible()
+                page.unroute(singleband_tiles)
+                for route in zoom_requests:
+                    route.continue_()
+                checks.append("decoded-tiles-remain-visible-during-zoom")
+
                 refresh = page.get_by_role("button", name="Refresh")
                 refresh.click()
                 expect(refresh).to_be_enabled()
@@ -418,9 +486,25 @@ def main():
                     for parameter in spec["paths"]["/colormap"]["get"]["parameters"]
                     if parameter["name"] == "colormap"
                 )
-                assert palette.get_by_role("button").evaluate_all(
+                names = palette.get_by_role("button").evaluate_all(
                     "rows => rows.map(row => row.dataset.value)"
-                ) == ["", *(name for name in declared if name)]
+                )
+                common = [
+                    "",
+                    "viridis",
+                    "cividis",
+                    "plasma",
+                    "inferno",
+                    "magma",
+                    "terrain",
+                    "rdbu",
+                ]
+                assert names == common + [
+                    name for name in declared if name and name not in common
+                ]
+                expect(palette.get_by_role("heading")).to_have_text(
+                    ["Common palettes", "More palettes"]
+                )
                 assert palette.locator(".palette-ramp").evaluate_all(
                     "ramps => ramps.every(ramp => getComputedStyle(ramp).backgroundImage.startsWith('linear-gradient'))"
                 )
@@ -464,8 +548,27 @@ def main():
                 expect(page.get_by_label("Band v5")).to_have_value("nir")
                 checks.append("catalog-and-palette-previews-and-five-band-expressions")
 
+                scene_tiles = re.compile(
+                    r"/singleband/dolomites/elevation/\d+/\d+/\d+\.png\?"
+                )
+                held_scene_tiles = []
+                scene_metadata = endpoint + "/metadata/dolomites/elevation"
+                held_metadata = []
+                page.route(scene_metadata, lambda route: held_metadata.append(route))
+                page.route(scene_tiles, lambda route: held_scene_tiles.append(route))
                 scene.click()
-                choices.get_by_role("button", name="Dolomites").click()
+                with page.expect_request(scene_metadata):
+                    choices.get_by_role("button", name="Dolomites").click()
+                expect(raster_layers).to_have_count(0)
+                page.unroute(scene_metadata)
+                with page.expect_request(scene_tiles):
+                    for route in held_metadata:
+                        route.continue_()
+                expect(raster_layers).to_have_count(1)
+                expect(raster_layers.first).to_have_css("opacity", "0")
+                page.unroute(scene_tiles)
+                for route in held_scene_tiles:
+                    route.continue_()
                 page.wait_for_function(
                     "document.querySelector('#workspace').getAttribute('aria-busy') === 'false'"
                 )
@@ -482,7 +585,10 @@ def main():
                 expect(page.locator(".leaflet-control-attribution")).to_contain_text(
                     "OpenFreeMap"
                 )
-                expect(page.get_by_label("Layer opacity")).to_have_value("80")
+                expect(page.get_by_label("Layer opacity")).to_have_value("100")
+                checks.append(
+                    "scene-switch-removes-old-raster-before-metadata-or-tiles"
+                )
                 page.get_by_label("Basemap").select_option("land")
                 page.locator("#opacity").evaluate(
                     "slider => { slider.value = 0; slider.dispatchEvent(new Event('input')); }"

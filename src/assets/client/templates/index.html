@@ -384,8 +384,7 @@
                     />
                   </div>
                 </div>
-                <details id="rgb-contrast" hidden>
-                  <summary>Adjust RGB channels</summary>
+                <div id="rgb-contrast" hidden>
                   <div class="channel-contrast">
                     <h4><span class="channel-dot red"></span>Red</h4>
                     <div class="range-control">
@@ -476,7 +475,7 @@
                       </div>
                     </div>
                   </div>
-                </details>
+                </div>
               </div>
               <div class="style-group">
                 <div id="single-controls" class="field">
@@ -496,15 +495,36 @@
                 </div>
 
                 <div id="rgb-correction" class="field" hidden>
-                  <label for="color-correction">Color correction</label>
-                  <select id="color-correction">
-                    <option value="">None</option>
-                    <option value="gamma rgb 1.35">Brighten midtones</option>
-                    <option value="sigmoidal rgb 5 0.5">
-                      Increase contrast
-                    </option>
-                    <option value="saturation 1.25">Boost saturation</option>
-                  </select>
+                  <label for="color-correction">Color transform</label>
+                  <input
+                    id="color-correction"
+                    type="text"
+                    spellcheck="false"
+                    placeholder="None"
+                    aria-describedby="color-transform-format"
+                  />
+                  <details id="color-transform-format" class="muted small">
+                    <summary>Color transform syntax</summary>
+                    <p>
+                      RCFP applies operations from left to right after the RGB
+                      stretch. Use <code>r</code>, <code>g</code>,
+                      <code>b</code>, or a combination to select channels.
+                    </p>
+                    <ul>
+                      <li><code>gamma rgb 1.35</code> brightens midtones.</li>
+                      <li>
+                        <code>sigmoidal rgb 5 0.5</code> adds contrast around
+                        the midpoint.
+                      </li>
+                      <li>
+                        <code>saturation 1.25</code> boosts color saturation.
+                      </li>
+                    </ul>
+                    <p>
+                      To combine operations, use a space, as in
+                      <code>gamma r 1.2 saturation 1.25</code>.
+                    </p>
+                  </details>
                 </div>
               </div>
               <div class="style-group">
