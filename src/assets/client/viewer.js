@@ -326,6 +326,9 @@ function matchingLayers(terms, scene = demo ? scenePicker.value : "") {
       terms.every((term) => layer.title.toLocaleLowerCase().includes(term)),
   );
 }
+function isDisplayedDemoScene(layer) {
+  return demo && layer.keys[0] === displayedLayer?.keys[0];
+}
 function listLayers() {
   const focused = document.activeElement?.dataset.layerId;
   const terms = searchTerms();
@@ -390,7 +393,7 @@ function listLayers() {
         button.append(check);
       }
       button.onclick = () => {
-        choose(layer);
+        choose(layer, { fitView: !isDisplayedDemoScene(layer) });
         if (mobile.matches) panel(false);
       };
       return button;
@@ -1403,17 +1406,15 @@ function opacity() {
 }
 $("opacity").oninput = opacity;
 $("fit").onclick = () => fit();
-$("retry").onclick = () =>
-  !selected
-    ? discover()
-    : nativeIds
-      ? applyNative()
-      : $("mode").value === "rgb" && layerMetadata
-        ? updateRgb({ fitView: selected.id !== displayedLayer?.id })
-        : choose(selected, {
-            fitView: selected.id !== displayedLayer?.id,
-            preserveStyle: !!layerMetadata,
-          });
+$("retry").onclick = () => {
+  if (!selected) return discover();
+  if (nativeIds) return applyNative();
+  const fitView =
+    selected.id !== displayedLayer?.id && !isDisplayedDemoScene(selected);
+  return $("mode").value === "rgb" && layerMetadata
+    ? updateRgb({ fitView })
+    : choose(selected, { fitView, preserveStyle: !!layerMetadata });
+};
 
 map.createPane("land").style.zIndex = 180;
 map.createPane("context").style.zIndex = 185;
