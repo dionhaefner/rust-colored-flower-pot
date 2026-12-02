@@ -57,7 +57,9 @@ The public demo opens over a simplified [OpenFreeMap Positron](https://openfreem
 basemap. Choose **World land**, **OpenStreetMap**, or **None** in the basemap
 menu. The raster opens at full opacity.
 
-Open **Details → About this demo** for the GitHub repository and cloud setup.
+The **RCFP demo** heading links to this guide. Hover over or tap the information
+icon for an overview and a link to the GitHub repository. The hardware and
+hosting details are under **Details → About this demo**.
 
 ## Deployment layout
 

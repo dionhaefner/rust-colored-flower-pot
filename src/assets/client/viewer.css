@@ -91,6 +91,12 @@ select:focus-visible {
   position: relative;
   z-index: 600;
 }
+.app-identity {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 4px;
+}
 .brand {
   display: flex;
   align-items: center;
@@ -113,6 +119,37 @@ select:focus-visible {
   width: 40px;
   height: 40px;
   stroke: none;
+}
+#demo-header-info {
+  display: grid;
+  align-items: center;
+  align-self: stretch;
+  border: 0;
+  padding: 0;
+}
+#demo-header-info > summary {
+  list-style: none;
+  padding: 0;
+  color: var(--muted);
+}
+#demo-header-info > summary::-webkit-details-marker {
+  display: none;
+}
+.demo-header-card {
+  position: absolute;
+  top: 100%;
+  left: 12px;
+  width: min(320px, calc(100vw - 24px));
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 0 0 8px 8px;
+  background: #fff;
+  box-shadow: 0 3px 12px #273c3021;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.demo-header-card p {
+  margin: 0;
 }
 .header-layer {
   font-size: 13px;
@@ -1081,6 +1118,9 @@ dialog details .button {
   }
   .brand-name {
     display: none;
+  }
+  body[data-demo="true"] .brand-name {
+    display: inline;
   }
   .header-layer {
     font-size: 11px;

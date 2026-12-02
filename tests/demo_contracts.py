@@ -321,7 +321,9 @@ def main():
         export(demo, endpoint, "demo-fixtures")
         explore = site_root / "project/explore"
         export(explore)
-        assert 'id="demo-about"' not in (explore / "index.html").read_text()
+        standalone_html = (explore / "index.html").read_text()
+        assert 'id="demo-about"' not in standalone_html
+        assert 'id="demo-header-info"' not in standalone_html
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(
                 headless=True, args=["--no-sandbox", "--enable-unsafe-swiftshader"]
@@ -360,7 +362,31 @@ def main():
                 )
                 page.goto(origin + "/project/demo/", wait_until="networkidle")
                 header = page.get_by_role("banner")
-                expect(header.get_by_role("link", name="GitHub")).to_have_count(0)
+                brand = header.get_by_role("link", name="RCFP demo documentation")
+                expect(brand).to_have_text("RCFP demo")
+                expect(brand).to_have_attribute(
+                    "href", "../how-to/demo.html#try-the-live-demo"
+                )
+                info_button = header.get_by_label("About the RCFP demo")
+                github = header.get_by_role("link", name="RCFP on GitHub")
+                expect(github).to_be_hidden()
+                info_button.hover()
+                expect(github).to_be_visible()
+                github.hover()
+                expect(github).to_be_visible()
+                brand.hover()
+                expect(github).to_be_hidden()
+                brand.focus()
+                brand.press("Tab")
+                expect(info_button).to_be_focused()
+                expect(github).to_be_visible()
+                page.keyboard.press("Escape")
+                expect(github).to_be_hidden()
+                guide = origin + "/project/how-to/demo.html"
+                page.route(guide, lambda route: route.fulfill(status=204))
+                with page.expect_response(guide):
+                    brand.click()
+                checks.append("demo-header-guide-link-and-hover-and-keyboard-info")
                 page.get_by_role("tab", name="Details").click()
                 demo_info = page.locator("#demo-about")
                 demo_info.get_by_text("About this demo", exact=True).click()

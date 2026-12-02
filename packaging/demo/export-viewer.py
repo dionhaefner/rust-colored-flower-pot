@@ -10,6 +10,17 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
+DEMO_HEADER_INFO = """<details id="demo-header-info">
+          <summary class="icon-button" aria-label="About the RCFP demo">
+            <svg aria-hidden="true"><use href="#i-info" /></svg>
+          </summary>
+          <div class="demo-header-card">
+            <p>Browse satellite and elevation imagery served by Rust-colored
+              flower pot. GitHub Pages hosts the viewer, and AWS Lambda renders
+              tiles from Cloud Optimized GeoTIFFs in S3.</p>
+            <a href="https://github.com/dionhaefner/rust-colored-flower-pot">RCFP on GitHub</a>
+          </div>
+        </details>"""
 
 
 def demo_info(api_url: str) -> str:
@@ -86,8 +97,19 @@ def export(
             .replace("{{ source_revision }}", html.escape(revision, quote=True))
         )
         if api_url and path.name == "index.html":
-            text = text.replace('data-demo=""', 'data-demo="true"').replace(
-                "<!-- demo details -->", info
+            text = (
+                text.replace('data-demo=""', 'data-demo="true"')
+                .replace("<title>RCFP explorer</title>", "<title>RCFP demo</title>")
+                .replace(
+                    'href="#" aria-label="RCFP explorer home"',
+                    'href="../how-to/demo.html#try-the-live-demo" aria-label="RCFP demo documentation"',
+                )
+                .replace(
+                    'class="brand-name">RCFP</strong>',
+                    'class="brand-name">RCFP demo</strong>',
+                )
+                .replace("<!-- demo header info -->", DEMO_HEADER_INFO)
+                .replace("<!-- demo details -->", info)
             )
         path.write_text(text)
 

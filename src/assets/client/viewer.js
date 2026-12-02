@@ -243,12 +243,50 @@ mobile.addEventListener("change", () => {
   map.invalidateSize();
   fit();
 });
+const demoHeader = $("demo-header-info");
+const demoInfoButton = demoHeader?.querySelector("summary");
+let previewingDemoInfo = false;
+function closeDemoInfo() {
+  demoHeader.open = previewingDemoInfo = false;
+}
+if (demoHeader) {
+  const previewDemoInfo = () => {
+    if (!demoHeader.open) demoHeader.open = previewingDemoInfo = true;
+  };
+  demoHeader.onpointerenter = (event) => {
+    if (event.pointerType === "mouse") previewDemoInfo();
+  };
+  demoHeader.onpointerleave = () => {
+    if (previewingDemoInfo && !demoHeader.querySelector(":focus-visible"))
+      closeDemoInfo();
+  };
+  demoInfoButton.onfocus = () => {
+    if (demoInfoButton.matches(":focus-visible")) previewDemoInfo();
+  };
+  demoHeader.onfocusout = (event) => {
+    if (
+      previewingDemoInfo &&
+      !demoHeader.contains(event.relatedTarget) &&
+      !demoHeader.matches(":hover")
+    )
+      closeDemoInfo();
+  };
+  demoInfoButton.onclick = (event) => {
+    if (previewingDemoInfo) {
+      event.preventDefault();
+      previewingDemoInfo = false;
+    }
+  };
+  document.addEventListener("pointerdown", (event) => {
+    if (!demoHeader.contains(event.target)) closeDemoInfo();
+  });
+}
 document.addEventListener("keydown", (event) => {
-  if (
-    event.key === "Escape" &&
-    mobile.matches &&
-    !document.querySelector("dialog[open]")
-  ) {
+  if (event.key !== "Escape") return;
+  if (demoHeader?.open) {
+    if (demoHeader.contains(document.activeElement)) demoInfoButton.focus();
+    closeDemoInfo();
+  } else if (mobile.matches && !document.querySelector("dialog[open]")) {
     panel(false);
     $("panel-toggle").focus();
   }
@@ -1929,11 +1967,13 @@ $("refresh").onclick = async () => {
     $("refresh").disabled = false;
   }
 };
-document.querySelector(".brand").onclick = (event) => {
-  event.preventDefault();
-  tab("layers");
-  fit();
-};
+if (!demo) {
+  document.querySelector(".brand").onclick = (event) => {
+    event.preventDefault();
+    tab("layers");
+    fit();
+  };
+}
 function validateServer(url) {
   new Client(url);
   if (
