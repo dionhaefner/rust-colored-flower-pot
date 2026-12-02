@@ -56,19 +56,9 @@ The server also exposes [`/keys`](http://127.0.0.1:5000/keys),
 [First-map tutorial](https://dionhaefner.github.io/rust-colored-flower-pot/tutorials/first-map.html) |
 [Inspect your own imagery](https://dionhaefner.github.io/rust-colored-flower-pot/how-to/diagnostics.html)
 
-### Live demo infrastructure
-
-GitHub Pages hosts the [live demo](https://dionhaefner.github.io/rust-colored-flower-pot/demo/).
-The browser sends tile requests directly to an on-demand AWS Lambda Function URL in
-Stockholm (`eu-north-1`). The tile function runs an x86_64 Amazon Linux 2023
-container with 2 GiB of memory and one raster worker per execution environment.
-The deployment reserves eight concurrent invocations by default. A prebuilt
-SQLite catalog ships in the image, and the function reads Cloud Optimized
-GeoTIFF ranges from private S3. Tile serving uses no provisioned concurrency,
-API Gateway, or dedicated tile CDN.
-[Deployment settings and costs](https://dionhaefner.github.io/rust-colored-flower-pot/how-to/demo.html#costs-and-operation) |
-[Live tile API](https://atyp7fgt6ar4i4eddkp2jndixi0abpia.lambda-url.eu-north-1.on.aws/apidoc).
-
+The [live demo](https://dionhaefner.github.io/rust-colored-flower-pot/demo/)
+connects the GitHub Pages explorer to the public
+[Lambda API](https://atyp7fgt6ar4i4eddkp2jndixi0abpia.lambda-url.eu-north-1.on.aws/apidoc).
 The [connection guide](https://dionhaefner.github.io/rust-colored-flower-pot/how-to/demo.html#connect-to-a-tile-server) covers other
 RCFP and Terracotta servers.
 

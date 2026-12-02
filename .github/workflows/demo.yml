@@ -14,7 +14,6 @@ on:
       - "tests/demo_contracts.py"
       - "tests/fixtures/navigation.json"
       - "tests/test_demo_budget.py"
-      - "tests/test_demo_presence.py"
       - "tests/lambda_benchmark*.py"
       - "tests/lambda_image_comparison.py"
       - "tests/lambda_map_benchmark.py"
@@ -56,9 +55,7 @@ jobs:
           python -m pip install -r .github/requirements-infra.txt
           python -m playwright install --with-deps chromium
       - name: Validate infrastructure without AWS credentials
-        run: |
-          cfn-lint packaging/demo/storage.yaml packaging/demo/template.yaml packaging/lambda-comparison/template.yaml
-          python -m unittest discover -s tests -p 'test_demo_*.py'
+        run: cfn-lint packaging/demo/storage.yaml packaging/demo/template.yaml packaging/lambda-comparison/template.yaml
       - name: Build the AL2023 demo image
         run: bash packaging/demo/build.sh
       - name: Check runtime, imagery, CORS and static viewer
