@@ -1,8 +1,8 @@
 <img src="https://raw.githubusercontent.com/dionhaefner/rust-colored-flower-pot/main/docs/static/rcfp-logo-256.png" alt="RCFP flower-pot logo" width="96" height="96" align="right">
 
-# Rust-colored flower pot
+# Rust-Colored Flower Pot *(RCFP)*
 
-**Serve interactive maps from GeoTIFFs you already have.**
+**Serve interactive maps from any GeoTIFF catalog.**
 
 Explore imagery in the built-in viewer or serve the same tiles to your own web
 app. Combine bands, map vegetation with NDVI, or publish a mosaic without merging
