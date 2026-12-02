@@ -1,0 +1,98 @@
+name: Browser and server integration
+
+on:
+  workflow_call:
+    inputs:
+      wheel-artifact:
+        description: Repaired Linux wheel artifact from this run. An SDK tag builds from its commit.
+        type: string
+      wheel-contracts:
+        description: Run the native services, Python compute, and nginx contracts.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    name: Chromium against the installed server
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: ${{ inputs.wheel-artifact == '' && '0' || '1' }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            tests/requirements-*.txt
+            tests/reference/requirements.lock
+
+      - uses: actions/download-artifact@v4
+        if: inputs.wheel-artifact != ''
+        with:
+          name: ${{ inputs.wheel-artifact }}
+          path: build/ci/wheel
+
+      - name: Build the server from the SDK tag
+        if: inputs.wheel-artifact == ''
+        run: python -m pip wheel --no-deps . --wheel-dir build/ci/wheel
+
+      - name: Install wheel and browser tools
+        run: |
+          python -m pip install build/ci/wheel/*.whl \
+            -r tests/requirements-raster.txt -r tests/requirements-browser.txt
+          python -m playwright install --with-deps chromium
+          echo "RCFP_BINARY=$(python -I tests/wheel_smoke.py --binary)" >> "$GITHUB_ENV"
+
+      - name: Check that SDK tags do not change the Python version
+        run: |
+          python -m pip install hatch-vcs==0.5.0
+          python tests/sdk_versioning.py
+
+      - name: Check the SDK and bundled viewer
+        env:
+          CHECK_UPSTREAM: ${{ inputs.wheel-artifact != '' }}
+        run: |
+          reference=()
+          if [[ "$CHECK_UPSTREAM" == true ]]; then
+            tests/reference/bootstrap.sh
+            reference=(--reference-python .venv-reference/bin/python)
+          fi
+          python tests/browser_contracts.py --binary "$RCFP_BINARY" \
+            --out build/ci/browser/client "${reference[@]}"
+
+      - name: Check STAC serving in Chromium
+        run: |
+          python tests/stac_serving.py --binary "$RCFP_BINARY" \
+            --wheel build/ci/wheel/*.whl --browser --out build/ci/browser/stac
+
+      - name: Check map services and Python compute in Chromium
+        if: inputs.wheel-contracts
+        run: |
+          python -m pip install -r tests/requirements-wheel-features.txt
+          python tests/native_services.py --binary "$RCFP_BINARY" \
+            --wheel build/ci/wheel/*.whl --browser --out build/ci/browser/native-services
+          python tests/python_compute_contracts.py \
+            --wheel build/ci/wheel/*.whl --browser --out build/ci/browser/python-compute
+
+      - name: Check request costs and rendered cache through nginx
+        if: inputs.wheel-contracts
+        run: |
+          python tests/request_cost.py --binary "$RCFP_BINARY" --out build/ci/browser/request-cost
+          sudo apt-get update
+          sudo apt-get install -y nginx
+          python tests/rendered_cache_contracts.py --binary "$RCFP_BINARY" \
+            --nginx /usr/sbin/nginx --browser --out build/ci/browser/rendered-cache
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser
+          path: build/ci/browser/
+          retention-days: 14

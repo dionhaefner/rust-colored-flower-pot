@@ -1,3 +1,2 @@
-playwright==1.55.0
-Pillow==13.0.0
-rasterio==1.4.4
+-r ../tests/requirements-raster.txt
+-r ../tests/requirements-browser.txt

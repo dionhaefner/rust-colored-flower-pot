@@ -1,4 +1,4 @@
-name: Lambda demo qualification
+name: Lambda demo checks
 
 on:
   workflow_dispatch:
@@ -7,6 +7,10 @@ on:
       - "packaging/demo/**"
       - "packaging/lambda-comparison/**"
       - "packaging/lambda/**"
+      - "packaging/*.py"
+      - "packaging/*.sh"
+      - "packaging/gdal-packages.lock.json"
+      - "rust-toolchain.toml"
       - "tests/demo_contracts.py"
       - "tests/fixtures/navigation.json"
       - "tests/test_demo_budget.py"
@@ -20,7 +24,14 @@ on:
       - "src/lambda.rs"
       - "src/main.rs"
       - ".dockerignore"
+      - ".github/requirements-infra.txt"
+      - "tests/requirements-browser.txt"
+      - "tests/requirements-imaging.txt"
       - ".github/workflows/demo.yml"
+
+concurrency:
+  group: demo-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -34,16 +45,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install qualification tools
+          cache: pip
+          cache-dependency-path: |
+            .github/requirements-infra.txt
+            tests/requirements-imaging.txt
+            tests/requirements-browser.txt
+      - name: Install infrastructure and browser tools
         run: |
-          python -m pip install cfn-lint==1.40.4 pillow==13.0.0 playwright==1.55.0
+          python -m pip install -r .github/requirements-infra.txt
           python -m playwright install --with-deps chromium
       - name: Validate infrastructure without AWS credentials
         run: cfn-lint packaging/demo/storage.yaml packaging/demo/template.yaml packaging/lambda-comparison/template.yaml
-      - name: Check global budget configuration
-        run: python -m unittest discover -s tests -p test_demo_budget.py
-      - name: Check deployed comparison timing and statistics
-        run: python -m unittest discover -s tests -p test_lambda_benchmark.py
       - name: Build the AL2023 demo image
         run: bash packaging/demo/build.sh
       - name: Check runtime, imagery, CORS and static viewer

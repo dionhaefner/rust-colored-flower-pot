@@ -33,32 +33,38 @@ jobs:
     needs: validate
     uses: ./.github/workflows/wheels.yml
     with:
+      full: true
       release-version: ${{ needs.validate.outputs.version }}
 
-  native-platforms:
+  native:
     needs: validate
     uses: ./.github/workflows/platforms.yml
-
-  correctness:
-    needs: validate
-    uses: ./.github/workflows/correctness.yml
-
-  docs:
-    needs: validate
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    uses: ./.github/workflows/docs.yml
     with:
-      release-version: ${{ needs.validate.outputs.version }}
+      full: true
+
+  integration:
+    needs: validate
+    uses: ./.github/workflows/integration.yml
+    with:
+      full: true
+
+  python-tests:
+    needs: validate
+    uses: ./.github/workflows/python-tests.yml
+
+  sdk:
+    needs: validate
+    uses: ./.github/workflows/sdk.yml
+    with:
+      full: true
 
   assemble:
     needs:
       - wheels
-      - native-platforms
-      - correctness
-      - docs
+      - native
+      - integration
+      - python-tests
+      - sdk
 
     runs-on: ubuntu-24.04
 
