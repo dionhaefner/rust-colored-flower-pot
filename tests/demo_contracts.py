@@ -368,6 +368,11 @@ def main():
                     "href", "../how-to/demo.html#try-the-live-demo"
                 )
                 info_button = header.get_by_label("About the RCFP demo")
+                title = brand.bounding_box()
+                icon = info_button.locator("svg").bounding_box()
+                title_center = title["y"] + title["height"] / 2
+                icon_center = icon["y"] + icon["height"] / 2
+                assert abs(title_center - icon_center) <= 0.5
                 github = header.get_by_role("link", name="RCFP on GitHub")
                 expect(github).to_be_hidden()
                 info_button.hover()

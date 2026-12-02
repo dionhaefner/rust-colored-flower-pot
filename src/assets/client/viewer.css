@@ -121,7 +121,7 @@ select:focus-visible {
   stroke: none;
 }
 #demo-header-info {
-  display: grid;
+  display: flex;
   align-items: center;
   align-self: stretch;
   border: 0;
