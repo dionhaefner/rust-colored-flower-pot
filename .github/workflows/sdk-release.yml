@@ -35,12 +35,18 @@ jobs:
         id: release
         run: node packaging/verify-sdk-release.mjs "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
 
-  qualification:
+  sdk:
     needs: validate
     uses: ./.github/workflows/sdk.yml
+    with:
+      full: true
+
+  browser:
+    needs: validate
+    uses: ./.github/workflows/browser.yml
 
   publish:
-    needs: [validate, qualification]
+    needs: [validate, sdk, browser]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: npm

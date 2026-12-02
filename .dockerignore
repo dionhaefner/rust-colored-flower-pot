@@ -1,4 +1,8 @@
+.agents
+.aws
+.codex
 .git
+.github
 .cache
 .venv*
 target

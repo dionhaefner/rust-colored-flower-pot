@@ -10,6 +10,11 @@ repos:
       - id: end-of-file-fixer
       - id: trailing-whitespace
 
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.12
+    hooks:
+      - id: actionlint
+
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.16.9
     hooks:
@@ -25,14 +30,14 @@ repos:
     rev: v0.11.0.1
     hooks:
       - id: shellcheck
-        files: ^(packaging/|tests/reference/)
+        files: ^(packaging/|tests/reference/|\.github/scripts/)
 
   - repo: https://github.com/scop/pre-commit-shfmt
     rev: v3.14.1-1
     hooks:
       - id: shfmt
         args: [-w, -i, "4"]
-        files: ^(packaging/|tests/reference/)
+        files: ^(packaging/|tests/reference/|\.github/scripts/)
 
   - repo: https://github.com/pre-commit/mirrors-clang-format
     rev: v22.1.8

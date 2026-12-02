@@ -8,9 +8,10 @@ server or publish Python artifacts.
 
 ## Test gates
 
-The reusable `.github/workflows/sdk.yml` runs through correctness qualification
-on pull requests, main, scheduled/manual runs and Python releases. The npm release
-workflow calls it for every SDK tag. All its jobs must pass before publishing.
+Routine CI checks the package on Node 22 and runs Chromium against the
+repaired Linux wheel. Full CI runs and Python releases check the package on all
+three Node versions. An SDK tag runs the same Node matrix and builds a server
+from the tagged commit for Chromium. Both jobs must pass before npm publishing.
 
 | Gate                                       | Purpose                                                                                                                                                   |
 | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -86,13 +87,12 @@ do not publish that version again. Fix a defective release with a new version.
 ## Configure npm once
 
 An npm account with write access to the package's scope must perform account-side
-setup. For a new package, first publish a tested tarball from a successful main
-correctness run using that account, then configure trusted publishing on the
-existing package. This first release uses npm login/2FA. Subsequent versions use
+setup. For a new package, use that account to publish the tested tarball from a
+successful full CI run on `main`, then configure trusted publishing on the package. This first release uses npm login/2FA. Subsequent versions use
 the tag workflow. npm's documented setup starts from an existing package's
 settings. [npm setup](https://docs.npmjs.com/trusted-publishers/)
 
-Download `sdk-package-24` from the successful main run into a fresh directory:
+Download `sdk-package-24` from that run into a fresh directory.
 
 ```sh
 gh run download RUN_ID --name sdk-package-24 --dir build/sdk-bootstrap

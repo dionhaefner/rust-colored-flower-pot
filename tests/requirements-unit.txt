@@ -1,0 +1,4 @@
+-r requirements-raster.txt
+-r requirements-browser.txt
+hatchling>=1.27,<2
+patchelf==0.17.2.4

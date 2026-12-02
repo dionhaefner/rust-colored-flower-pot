@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: "23 3 * * 0"
+  workflow_dispatch:
+    inputs:
+      full:
+        description: Run the full platform, runtime, and large-raster checks
+        type: boolean
+        default: true
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  python-tests:
+    uses: ./.github/workflows/python-tests.yml
+
+  native:
+    uses: ./.github/workflows/platforms.yml
+    with:
+      full: ${{ github.event_name == 'schedule' || inputs.full == true }}
+
+  wheels:
+    uses: ./.github/workflows/wheels.yml
+    with:
+      full: ${{ github.event_name == 'schedule' || inputs.full == true }}
+
+  integration:
+    uses: ./.github/workflows/integration.yml
+    with:
+      full: ${{ github.event_name == 'schedule' || inputs.full == true }}
+
+  sdk:
+    uses: ./.github/workflows/sdk.yml
+    with:
+      full: ${{ github.event_name == 'schedule' || inputs.full == true }}
+
+  publish-docs:
+    needs: wheels
+    if: github.ref == 'refs/heads/main' && vars.PUBLISH_DOCS == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish documentation and demo
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  external-links:
+    name: Check external documentation links
+    if: github.event_name == 'workflow_dispatch' && inputs.full
+    needs: wheels
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: source-distribution
+          path: build/ci/source
+
+      - name: Check links from the source archive
+        run: |
+          mkdir -p build/ci/link-source
+          tar -xzf build/ci/source/*.tar.gz -C build/ci/link-source --strip-components=1
+          python -m pip install -r build/ci/link-source/docs/requirements.txt
+          python -m sphinx -W --keep-going -b linkcheck build/ci/link-source/docs build/ci/links
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: documentation-external-links
+          path: build/ci/links

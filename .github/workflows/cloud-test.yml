@@ -1,4 +1,4 @@
-name: Disposable cloud host qualification
+name: Cloud host packaging checks
 
 on:
   workflow_dispatch:
@@ -8,6 +8,10 @@ on:
       - "packaging/ec2-comparison/**"
       - "packaging/demo/prepare.py"
       - "packaging/lambda/**"
+      - "packaging/*.py"
+      - "packaging/*.sh"
+      - "packaging/gdal-packages.lock.json"
+      - "rust-toolchain.toml"
       - "tests/cloud_deployment.py"
       - "tests/cloud_test_contracts.py"
       - "tests/test_ec2_comparison.py"
@@ -22,16 +26,25 @@ on:
       - "tests/benchmarks/map-session.html"
       - "tests/fixtures/demo/**"
       - "docs/examples/data/**"
-      - "src/**"
+      - "src/lambda.rs"
+      - "src/main.rs"
+      - "src/assets/client/**"
       - "js/sdk/**"
       - "Cargo.*"
+      - ".github/requirements-infra.txt"
+      - "tests/requirements-browser.txt"
+      - "tests/requirements-imaging.txt"
       - ".github/workflows/cloud-test.yml"
+
+concurrency:
+  group: cloud-test-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
-  qualify:
+  cloud:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -39,18 +52,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install qualification tools
+          cache: pip
+          cache-dependency-path: |
+            .github/requirements-infra.txt
+            tests/requirements-imaging.txt
+            tests/requirements-browser.txt
+      - name: Install infrastructure and browser tools
         run: |
-          python -m pip install cfn-lint==1.40.4 pillow==13.0.0 playwright==1.55.0
+          python -m pip install -r .github/requirements-infra.txt
           python -m playwright install --with-deps chromium
       - name: Validate infrastructure
         run: cfn-lint packaging/cloud-test/storage.yaml packaging/cloud-test/template.yaml
-      - name: Check detached comparison startup and storage ownership
-        run: python -m unittest discover -s tests -p test_ec2_comparison.py
       - name: Check map session timing and browser measurements
-        run: |
-          python -m unittest discover -s tests -p test_map_sessions.py
-          python tests/map_session_contracts.py --out build/ci/map-sessions
+        run: python tests/map_session_contracts.py --out build/ci/map-sessions
       - name: Build a Linux native bundle
         run: |
           docker build --platform linux/amd64 -f packaging/lambda/Dockerfile.ci -t rcfp-cloud-build .
