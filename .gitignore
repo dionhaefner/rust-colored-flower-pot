@@ -222,3 +222,6 @@ rustc-ice-*.txt
 /docs/_generated/
 TODO.md
 node_modules/
+
+# written by hatch-vcs
+python/rcfp/_version.py
