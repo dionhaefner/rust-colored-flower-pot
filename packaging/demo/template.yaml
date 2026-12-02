@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: "2010-09-09"
-Description: Public RCFP Lambda demo with bounded concurrency and private S3 reads.
+Description: Public RCFP Lambda demo with private S3 reads and an anonymous viewer session count.
 Parameters:
   ImageUri:
     Type: String
@@ -10,6 +10,10 @@ Parameters:
   AllowedOrigins:
     Type: String
     Description: JSON array of anchored origin patterns for the static viewer.
+  PresenceOrigins:
+    Type: CommaDelimitedList
+    Default: ""
+    Description: Exact browser origins permitted to send demo heartbeats.
   PublicUrl:
     Type: String
     Default: ""
@@ -109,6 +113,182 @@ Resources:
       Action: lambda:InvokeFunction
       Principal: "*"
       InvokedViaFunctionUrl: true
+  PresenceSessions:
+    Type: AWS::DynamoDB::Table
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Share the active-session window across function instances.
+        must: Keep only random tab IDs and last-seen expiry times in short-lived buckets.
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      OnDemandThroughput:
+        MaxReadRequestUnits: 25
+        MaxWriteRequestUnits: 25
+      AttributeDefinitions:
+        - AttributeName: bucket
+          AttributeType: N
+        - AttributeName: session_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: bucket
+          KeyType: HASH
+        - AttributeName: session_id
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: expires_at
+        Enabled: true
+  PresenceRole:
+    Type: AWS::IAM::Role
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Scope the presence function to its own table and log group.
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: Presence
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:PutItem, dynamodb:Query]
+                Resource:
+                  Fn::GetAtt: [PresenceSessions, Arn]
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource:
+                  Fn::Sub: "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AWS::StackName}-presence:*"
+  PresenceLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName:
+        Fn::Sub: "/aws/lambda/${AWS::StackName}-presence"
+      RetentionInDays: 7
+  PresenceFunction:
+    Type: AWS::Lambda::Function
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Serve viewer heartbeats independently of raster rendering.
+        must: Keep session activity anonymous and expire it independently of DynamoDB deletion.
+    DependsOn: PresenceLogs
+    Properties:
+      FunctionName:
+        Fn::Sub: "${AWS::StackName}-presence"
+      Runtime: python3.13
+      Handler: index.handler
+      MemorySize: 128
+      Timeout: 5
+      ReservedConcurrentExecutions: 2
+      Role:
+        Fn::GetAtt: [PresenceRole, Arn]
+      Environment:
+        Variables:
+          TABLE_NAME:
+            Ref: PresenceSessions
+          ALLOWED_ORIGINS:
+            Fn::Join: [",", { Ref: PresenceOrigins }]
+      Code:
+        ZipFile: |
+          import json
+          import os
+          import re
+          import time
+
+          import boto3
+          from botocore.config import Config
+
+          db = boto3.client(
+              "dynamodb",
+              config=Config(
+                  connect_timeout=1,
+                  read_timeout=1,
+                  retries={"mode": "standard", "total_max_attempts": 2},
+              ),
+          )
+          table = os.environ["TABLE_NAME"]
+          origins = set(os.environ["ALLOWED_ORIGINS"].split(",")) - {""}
+          window = 120
+          uuid = re.compile(
+              r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
+          )
+
+
+          def handler(event, context):
+              origin = event.get("headers", {}).get("origin")
+              headers = {"Cache-Control": "no-store", "Vary": "Origin"}
+              if origin not in origins:
+                  return {"statusCode": 403, "headers": headers, "body": ""}
+              headers["Access-Control-Allow-Origin"] = origin
+              if (
+                  event["requestContext"]["http"]["method"] != "POST"
+                  or event["rawPath"] != "/"
+              ):
+                  return {"statusCode": 404, "headers": headers, "body": ""}
+              session_id = event.get("body") or ""
+              if event.get("isBase64Encoded") or not uuid.fullmatch(session_id):
+                  return {"statusCode": 400, "headers": headers, "body": ""}
+
+              now = int(time.time())
+              bucket = now // window
+              db.put_item(
+                  TableName=table,
+                  Item={
+                      "bucket": {"N": str(bucket)},
+                      "session_id": {"S": session_id},
+                      "expires_at": {"N": str(now + window)},
+                  },
+              )
+              sessions = set()
+              paginator = db.get_paginator("query")
+              for recent_bucket in (bucket, bucket - 1):
+                  for page in paginator.paginate(
+                      TableName=table,
+                      ConsistentRead=True,
+                      KeyConditionExpression="#bucket = :bucket",
+                      FilterExpression="expires_at > :now",
+                      ExpressionAttributeNames={"#bucket": "bucket"},
+                      ExpressionAttributeValues={
+                          ":bucket": {"N": str(recent_bucket)},
+                          ":now": {"N": str(now)},
+                      },
+                      ProjectionExpression="session_id",
+                  ):
+                      sessions.update(item["session_id"]["S"] for item in page["Items"])
+              headers["Content-Type"] = "application/json"
+              return {
+                  "statusCode": 200,
+                  "headers": headers,
+                  "body": json.dumps({"active_sessions": len(sessions)}),
+              }
+  PresenceUrl:
+    Type: AWS::Lambda::Url
+    Properties:
+      TargetFunctionArn:
+        Ref: PresenceFunction
+      AuthType: NONE
+  PresenceUrlPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName:
+        Ref: PresenceFunction
+      Action: lambda:InvokeFunctionUrl
+      Principal: "*"
+      FunctionUrlAuthType: NONE
+  PresenceInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName:
+        Ref: PresenceFunction
+      Action: lambda:InvokeFunction
+      Principal: "*"
+      InvokedViaFunctionUrl: true
 Outputs:
   ApiUrl:
     Value:
@@ -116,3 +296,6 @@ Outputs:
   FunctionName:
     Value:
       Ref: Function
+  PresenceApiUrl:
+    Value:
+      Fn::GetAtt: [PresenceUrl, FunctionUrl]

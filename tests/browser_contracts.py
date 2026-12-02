@@ -827,7 +827,10 @@ def main() -> None:
                     expect(page.get_by_label(channel, exact=True)).to_be_visible()
                 style_tab(page)
                 expect(page.get_by_label("Red", exact=True)).to_be_hidden()
-                page.get_by_text("Adjust RGB channels", exact=True).click()
+                expect(page.get_by_label("Red contrast minimum")).to_be_visible()
+                expect(page.get_by_role("navigation", name="Live demo")).to_have_count(
+                    0
+                )
                 checks.append("rgb-band-assignment-in-layers")
 
                 green_range = page.locator("#g-min").input_value()
@@ -854,16 +857,20 @@ def main() -> None:
                 page.get_by_label("Red minimum", exact=True).fill("100")
                 page.get_by_label("Red minimum", exact=True).press("Tab")
                 settled(page)
+                transform = "gamma r 1.2 saturation 1.25"
+                color_transform = page.get_by_label("Color transform", exact=True)
+                color_transform.fill(transform)
                 with page.expect_response(
-                    lambda response: (
+                    lambda response, expected=transform: (
                         "/rgb/" in response.url
-                        and "color_transform=" in response.url
+                        and parse_qs(urlsplit(response.url).query).get(
+                            "color_transform"
+                        )
+                        == [expected]
                         and response.status == 200
                     )
                 ):
-                    page.get_by_label("Color correction").select_option(
-                        label="Brighten midtones"
-                    )
+                    color_transform.press("Tab")
                 settled(page)
                 before = len(responses)
                 page.get_by_label("Layer opacity", exact=True).evaluate(
@@ -880,9 +887,7 @@ def main() -> None:
                 settled(page)
                 assert page.locator("#r-min").input_value() == "100"
                 assert page.locator("#g-min").input_value() == green_range
-                assert (
-                    page.locator("#color-correction").input_value() == "gamma rgb 1.35"
-                )
+                assert color_transform.input_value() == transform
                 checks.append(
                     "independent-rgb-auto-contrast-color-correction-shared-view-and-opacity"
                 )

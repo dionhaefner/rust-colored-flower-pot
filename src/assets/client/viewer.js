@@ -112,10 +112,11 @@ function visualPicker(id, onChange) {
   const summary = control.querySelector("summary");
   const label = summary.firstElementChild;
   const rows = control.querySelector(".picker-options");
+  const buttons = () => [...rows.querySelectorAll("button")];
   let value = "";
   function select(chosen) {
     value = chosen;
-    for (const row of rows.children) {
+    for (const row of buttons()) {
       const current = row.dataset.value === value;
       row.setAttribute("aria-pressed", String(current));
       if (current) label.textContent = row.dataset.label;
@@ -134,17 +135,17 @@ function visualPicker(id, onChange) {
     )
       return;
     event.preventDefault();
-    const buttons = [...rows.children];
-    const index = buttons.indexOf(document.activeElement);
+    const choices = buttons();
+    const index = choices.indexOf(document.activeElement);
     const next =
       event.key === "Home"
         ? 0
         : event.key === "End"
-          ? buttons.length - 1
+          ? choices.length - 1
           : index < 0
-            ? buttons.indexOf(rows.querySelector('[aria-pressed="true"]'))
+            ? choices.indexOf(rows.querySelector('[aria-pressed="true"]'))
             : index + (event.key === "ArrowDown" ? 1 : -1);
-    buttons[Math.max(0, Math.min(next, buttons.length - 1))]?.focus();
+    choices[Math.max(0, Math.min(next, choices.length - 1))]?.focus();
   });
   document.addEventListener("pointerdown", (event) => {
     if (!control.contains(event.target)) control.open = false;
@@ -160,7 +161,7 @@ function visualPicker(id, onChange) {
     select,
     set(items, chosen) {
       rows.replaceChildren(
-        ...items.map(({ value, label, preview }) => {
+        ...items.flatMap(({ value, label, preview, heading }) => {
           const row = document.createElement("button");
           row.type = "button";
           row.dataset.value = value;
@@ -175,7 +176,11 @@ function visualPicker(id, onChange) {
             summary.focus();
             onChange(value);
           };
-          return row;
+          if (!heading) return [row];
+          const title = document.createElement("h4");
+          title.className = "picker-heading";
+          title.textContent = heading;
+          return [title, row];
         }),
       );
       select(chosen);
@@ -480,6 +485,15 @@ function previewImage(url) {
 }
 function selectDemoScene(scene) {
   const { layer, mode, channels, colormap, viewBounds } = demoScene(scene);
+  if (displayedLayer && displayedLayer.keys[0] !== scene) {
+    tiles?.remove();
+    tiles = active = displayedLayer = renderedBounds = undefined;
+    $("legend").hidden = $("image-url").hidden = true;
+    $("header-layer").textContent = "";
+    $("metadata").textContent = "";
+    $("metadata-summary").replaceChildren();
+    updateAttribution();
+  }
   $("layer-search").value = "";
   $("color-correction").value = "";
   return choose(layer, { mode, channels, viewBounds, colormap });
@@ -656,8 +670,25 @@ function rangeValue(key) {
 }
 function autoRange(meta) {
   const p = meta?.percentiles;
-  const values = p?.length >= 98 ? [p[1], p[97]] : meta?.range;
-  return values?.every(Number.isFinite) ? values : [0, 1];
+  if (p?.length >= 98 && [p[1], p[97]].every(Number.isFinite)) {
+    const bounds = [p[1], p[97]];
+    const width = bounds[1] - bounds[0];
+    if (Number.isFinite(width) && width > 0) {
+      for (let digits = 5; digits < 16; digits++) {
+        const rounded = bounds.map((value) =>
+          Number(value.toPrecision(digits)),
+        );
+        if (
+          rounded.every(
+            (value, i) => Math.abs(value - bounds[i]) <= width / 1000,
+          )
+        )
+          return rounded;
+      }
+    }
+    return bounds;
+  }
+  return meta?.range?.every(Number.isFinite) ? meta.range : [0, 1];
 }
 function storedStyle(meta) {
   return meta?.metadata?.defaults ?? {};
@@ -727,6 +758,7 @@ function updateAttribution(value) {
 }
 function specification() {
   const mode = $("mode").value;
+  const correction = $("color-correction").value.trim().replace(/\s+/g, " ");
   const range = (key) => {
     const values = rangeValue(key);
     if (
@@ -751,9 +783,7 @@ function specification() {
             r_range: range("r"),
             g_range: range("g"),
             b_range: range("b"),
-            ...($("color-correction").value
-              ? { color_transform: $("color-correction").value }
-              : {}),
+            ...(correction ? { color_transform: correction } : {}),
           }
         : mode === "singleband" && categories(layerMetadata).length
           ? {}
@@ -778,12 +808,24 @@ function metadataKeys(render) {
           : render.params[expressionKeys.find((key) => render.params[key])],
       ];
 }
-let paletteNames = ["", "viridis", "terrain", "plasma", "inferno"];
+const commonPalettes = [
+  "",
+  "viridis",
+  "cividis",
+  "plasma",
+  "inferno",
+  "magma",
+  "terrain",
+  "rdbu",
+];
+let paletteNames = [...commonPalettes];
 let paletteColors = {};
 function paletteOptions(chosen) {
   if (chosen && !paletteNames.includes(chosen)) paletteNames.push(chosen);
+  const common = commonPalettes.filter((name) => paletteNames.includes(name));
+  const others = paletteNames.filter((name) => !common.includes(name));
   palettePicker.set(
-    paletteNames.map((value) => {
+    [...common, ...others].map((value, index) => {
       const label = value
         ? value
             .replace(/_r$/, " (reversed)")
@@ -800,7 +842,13 @@ function paletteOptions(chosen) {
         preview.style.background = `linear-gradient(90deg, ${stops.join(", ")})`;
       if (!value)
         preview.style.background = "linear-gradient(90deg, #000, #fff)";
-      return { value, label, preview };
+      const heading =
+        index === 0
+          ? "Common palettes"
+          : index === common.length
+            ? "More palettes"
+            : undefined;
+      return { value, label, preview, heading };
     }),
     chosen,
   );
@@ -991,6 +1039,7 @@ async function apply({ fitView = false, restored, viewBounds } = {}) {
     if (version !== generation) return;
     const next = leafletLayer(L, client, render);
     next.options.noWrap = client.profile !== "native";
+    next.options.updateWhenZooming = false;
     next.setOpacity(0);
     let failed = false;
     let loaded = false;
@@ -1465,8 +1514,6 @@ $("basemap").onchange = async () => {
 if (demo) {
   $("basemap").querySelector('[value="context"]').hidden = false;
   $("basemap").value = "context";
-  $("opacity").value = 80;
-  opacity();
   map.once("moveend", $("basemap").onchange);
 } else {
   $("basemap").onchange();
@@ -1727,12 +1774,8 @@ async function restore(fragment) {
           JSON.stringify([...state.render.keys, params[channel]]),
         );
     }
-    const correction =
+    $("color-correction").value =
       state.render.mode === "rgb" ? params.color_transform || "" : "";
-    const selector = $("color-correction");
-    if (![...selector.options].some(({ value }) => value === correction))
-      selector.add(new Option("Custom correction", correction));
-    selector.value = correction;
     map.setView([state.view.center[1], state.view.center[0]], state.view.zoom, {
       animate: false,
     });

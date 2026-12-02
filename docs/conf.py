@@ -52,6 +52,7 @@ def export_demo(app, exception):
             Path(app.outdir) / "demo",
             os.environ.get("DEMO_API_URL", ""),
             os.environ.get("GITHUB_SHA", "unversioned"),
+            os.environ.get("DEMO_PRESENCE_URL", ""),
         )
 
 
