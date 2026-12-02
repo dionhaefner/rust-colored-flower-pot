@@ -87,7 +87,6 @@ def main():
             "docs/how-to/stac.md",
             "docs/how-to/demo.md",
             "packaging/demo/export-viewer.py",
-            "packaging/demo/presence.js",
             "packaging/stage-licenses.py",
             "packaging/demo/prepare.py",
             "packaging/demo/template.yaml",

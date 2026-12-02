@@ -828,9 +828,7 @@ def main() -> None:
                 style_tab(page)
                 expect(page.get_by_label("Red", exact=True)).to_be_hidden()
                 expect(page.get_by_label("Red contrast minimum")).to_be_visible()
-                expect(page.get_by_role("navigation", name="Live demo")).to_have_count(
-                    0
-                )
+                expect(page.locator("#demo-about")).to_have_count(0)
                 checks.append("rgb-band-assignment-in-layers")
 
                 green_range = page.locator("#g-min").input_value()

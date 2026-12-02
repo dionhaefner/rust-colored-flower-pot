@@ -10,7 +10,6 @@ import runpy
 import subprocess
 import sys
 import urllib.request
-import uuid
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -173,7 +172,6 @@ def main():
         "ImageUri": repository + "@" + image["imageDigest"],
         "DataBucket": bucket,
         "AllowedOrigins": json.dumps([re.escape(origin) + "$" for origin in origins]),
-        "PresenceOrigins": ",".join(origins),
         "Concurrency": str(args.concurrency),
     }
     (out / "parameters.json").write_text(json.dumps(parameters, indent=2) + "\n")
@@ -222,17 +220,6 @@ def main():
         tiles = json.load(response)["tiles"]
         if not tiles or any(not url.startswith(base + "/") for url in tiles):
             raise RuntimeError("TileJSON did not publish the configured HTTPS origin")
-    heartbeat = urllib.request.Request(
-        deployed["PresenceApiUrl"],
-        data=str(uuid.uuid4()).encode("ascii"),
-        headers={"Origin": origins[0], "Content-Type": "text/plain"},
-    )
-    with urllib.request.urlopen(heartbeat, timeout=10) as response:
-        if (
-            response.headers.get("Access-Control-Allow-Origin") != origins[0]
-            or json.load(response)["active_sessions"] < 1
-        ):
-            raise RuntimeError("demo session count did not include its first heartbeat")
     report = {**deployed, **resources, "parameters": parameters}
     (out / "deployment.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(deployed, indent=2))
