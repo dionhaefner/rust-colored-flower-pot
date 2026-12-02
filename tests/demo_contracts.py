@@ -25,7 +25,6 @@ from http.server import (
 )
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
-from uuid import UUID
 
 from PIL import Image, ImageColor
 from playwright.sync_api import expect, sync_playwright
@@ -318,32 +317,17 @@ def main():
 
         demo = site_root / "project/demo"
         endpoint = f"http://127.0.0.1:{api.server_port}"
-        presence = endpoint + "/presence/"
         export = helper("export-viewer").export
-        export(demo, endpoint, "demo-fixtures", presence)
+        export(demo, endpoint, "demo-fixtures")
         explore = site_root / "project/explore"
         export(explore)
-        assert not (explore / "presence.js").exists()
-        assert "demo-info" not in (explore / "index.html").read_text()
+        assert 'id="demo-about"' not in (explore / "index.html").read_text()
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(
                 headless=True, args=["--no-sandbox", "--enable-unsafe-swiftshader"]
             )
             try:
                 page = browser.new_page(viewport={"width": 1280, "height": 900})
-                heartbeats = []
-
-                def respond_to_heartbeat(route):
-                    request = route.request
-                    assert request.method == "POST"
-                    assert request.headers["origin"] == origin
-                    heartbeats.append(UUID(request.post_data))
-                    route.fulfill(
-                        json={"active_sessions": 2},
-                        headers={"Access-Control-Allow-Origin": origin},
-                    )
-
-                page.route(presence, respond_to_heartbeat)
                 positron = "https://tiles.openfreemap.org/styles/positron"
                 page.route(
                     positron,
@@ -375,16 +359,19 @@ def main():
                     lambda response: responses.append((response.url, response.status)),
                 )
                 page.goto(origin + "/project/demo/", wait_until="networkidle")
-                expect(page.locator("#demo-sessions")).to_have_text("2 active sessions")
-                assert len(heartbeats) == 1 and heartbeats[0].version == 4
-                demo_info = page.get_by_role("navigation", name="Live demo")
-                expect(demo_info.get_by_role("link", name="GitHub")).to_have_attribute(
+                header = page.get_by_role("banner")
+                expect(header.get_by_role("link", name="GitHub")).to_have_count(0)
+                page.get_by_role("tab", name="Details").click()
+                demo_info = page.locator("#demo-about")
+                demo_info.get_by_text("About this demo", exact=True).click()
+                source_link = demo_info.get_by_role("link", name="Source on GitHub")
+                expect(source_link).to_be_visible()
+                expect(source_link).to_have_attribute(
                     "href", "https://github.com/dionhaefner/rust-colored-flower-pot"
                 )
-                demo_info.get_by_text("Cloud setup", exact=True).click()
                 expect(demo_info.get_by_text("x86_64", exact=False)).to_be_visible()
-                demo_info.get_by_text("Cloud setup", exact=True).click()
-                checks.append("demo-only-cloud-links-and-anonymous-session-heartbeat")
+                page.get_by_role("tab", name="Layers", exact=False).click()
+                checks.append("demo-cloud-and-source-links-in-details")
                 expect(page.locator(".leaflet-control-attribution")).to_contain_text(
                     "Contains modified Copernicus Sentinel data 2021"
                 )

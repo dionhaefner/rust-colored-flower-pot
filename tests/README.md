@@ -79,8 +79,6 @@ The demo's credentials-free runtime and Pages checks are in
 demo image, or `--binary dist/bundle/bin/rcfp` for the native Runtime API adapter.
 Run `python -m unittest discover -s tests -p test_demo_budget.py` for the global
 budget API configuration, repeated updates and subscriber-preservation checks.
-Run `python -m unittest discover -s tests -p test_demo_presence.py` with the
-infrastructure dependencies installed to check heartbeat validation and counting.
 The [demo guide](../docs/how-to/demo.md) describes deployment and qualification.
 The independent preview in `fixtures/demo/` was acquired with Terracotta 0.10.1
 and GDAL 3.10.3 using `reference/acquire_demo.py`. Its manifest pins the raster
