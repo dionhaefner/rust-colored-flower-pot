@@ -2,11 +2,15 @@ name: CI
 
 on:
   pull_request:
+    paths-ignore:
+      - AGENTS.md
+      - ".github/ISSUE_TEMPLATE/**"
+      - ".github/PULL_REQUEST_TEMPLATE/**"
+      - ".github/PULL_REQUEST_TEMPLATE.md"
+      - ".github/pull_request_template.md"
   push:
     branches:
       - main
-  schedule:
-    - cron: "23 3 * * 0"
   workflow_dispatch:
     inputs:
       full:
@@ -28,22 +32,22 @@ jobs:
   native:
     uses: ./.github/workflows/platforms.yml
     with:
-      full: ${{ github.event_name == 'schedule' || inputs.full == true }}
+      full: ${{ github.event_name == 'pull_request' || inputs.full == true }}
 
   wheels:
     uses: ./.github/workflows/wheels.yml
     with:
-      full: ${{ github.event_name == 'schedule' || inputs.full == true }}
+      full: ${{ github.event_name == 'pull_request' || inputs.full == true }}
 
   integration:
     uses: ./.github/workflows/integration.yml
     with:
-      full: ${{ github.event_name == 'schedule' || inputs.full == true }}
+      full: ${{ github.event_name == 'pull_request' || inputs.full == true }}
 
   sdk:
     uses: ./.github/workflows/sdk.yml
     with:
-      full: ${{ github.event_name == 'schedule' || inputs.full == true }}
+      full: ${{ github.event_name == 'pull_request' || inputs.full == true }}
 
   publish-docs:
     needs: wheels

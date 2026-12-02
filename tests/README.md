@@ -65,10 +65,10 @@ expectations in this directory. Use fresh output directories under ignored
 | Viewer, SDK maps, STAC, native services, and Python compute | `tests/browser_contracts.py` and the feature runners documented below                                                          | Chromium against the installed server   |
 | BigTIFF offsets, range reads and sustained load             | `tests/large_raster_contracts.py` and `tests/resource_contracts.py`                                                            | BigTIFF and sustained load on full runs |
 
-Routine CI uses Linux x86-64, Python 3.12 and Node 22. Full runs add the other
-platforms and language versions, the source archive, and the longer checks.
-See the [contributor guide](../docs/contributing.md#continuous-integration) for
-triggers and artifact handoffs.
+Pull request checks, full manual runs, and Python releases cover the full
+supported platform and runtime matrices. Pushes to `main` use Linux x86-64,
+Python 3.12, and Node 22. See the [contributor guide](../docs/contributing.md#continuous-integration)
+for triggers and artifact handoffs.
 
 To run the Python unit tests in a development environment with Python 3.12:
 
@@ -219,8 +219,8 @@ native default MySQL singleband/RGB stretches, compatibility failures, and metad
 invalidation/lazy fill on every engine.
 
 Both profiles also run a short eight-client render admission check with three
-raster workers and a 64-job queue. The full 180-second resource suite remains a
-separate scheduled/manual gate. Compatibility wheel contracts verify that SQL
+raster workers and a 64-job queue. Full CI runs also exercise the 180-second
+resource suite. Compatibility wheel contracts verify that SQL
 credential/TLS URL changes obtain different drivers. Live provider round trips
 warm a connection, reject an incompatible TLS mode through another driver, and
 check that the original connection still works.
@@ -266,9 +266,9 @@ source blocks and masks, and compares rendered tiles from the original, local
 derivative, and a byte-range HTTP server. It requires an actual range request
 above 4 GiB. `resource_contracts.py` repeatedly requests a real tile with
 concurrent clients, checks image stability and error recovery, and bounds RSS
-and file descriptor growth. These larger checks run on scheduled, manual, and
-tag qualification. Their reports are retained without uploading the multi-GB
-fixture.
+and file descriptor growth. These larger checks run on pull requests, full
+manual runs, and Python release tags. CI retains the reports without uploading
+the multi-GB fixture.
 
 ## Real map-navigation performance
 

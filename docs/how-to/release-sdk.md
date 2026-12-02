@@ -8,10 +8,10 @@ server or publish Python artifacts.
 
 ## Test gates
 
-Routine CI checks the package on Node 22 and runs Chromium against the
-repaired Linux wheel. Full CI runs and Python releases check the package on all
-three Node versions. An SDK tag runs the same Node matrix and builds a server
-from the tagged commit for Chromium. Both jobs must pass before npm publishing.
+Pull request CI, full manual runs, and Python releases check the package on all
+three Node versions and run Chromium against the repaired Linux wheel. Pushes
+to `main` use Node 22. An SDK tag runs all three Node versions and builds a
+server from the tagged commit for Chromium. Both gates must pass before publishing.
 
 | Gate                                       | Purpose                                                                                                                                                   |
 | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -88,7 +88,8 @@ do not publish that version again. Fix a defective release with a new version.
 
 An npm account with write access to the package's scope must perform account-side
 setup. For a new package, use that account to publish the tested tarball from a
-successful full CI run on `main`, then configure trusted publishing on the package. This first release uses npm login/2FA. Subsequent versions use
+successful full manual CI run on `main`, then configure trusted publishing on
+the package. This first release uses npm login/2FA. Subsequent versions use
 the tag workflow. npm's documented setup starts from an existing package's
 settings. [npm setup](https://docs.npmjs.com/trusted-publishers/)
 

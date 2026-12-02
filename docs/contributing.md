@@ -69,17 +69,18 @@ Markdown/YAML/JSON/HTML/CSS/JavaScript and lint applicable source. Rust hooks us
 
 ## Continuous integration
 
-Open **CI** in GitHub Actions for routine feedback. Pull requests and pushes to
-`main` run Rust and Python tests, Node 22 SDK checks, raster and SQL integration,
-and Linux x86-64 wheel tests on Python 3.12. Docs and Chromium consume that same
-repaired wheel. A new push to a pull request cancels its superseded CI run.
+Open **CI** in GitHub Actions for the pull request checks. Each update runs all
+five wheel targets on Python 3.12–3.14, the native platform and Lambda matrices,
+the Node 20/22/24 SDK checks, raster and SQL integration, source archive
+installation, and BigTIFF and sustained-load tests. CI skips pull requests that
+only change `AGENTS.md` or GitHub issue and pull request templates. A new commit
+cancels the superseded run.
 
-The weekly run adds all five wheel targets on Python 3.12–3.14, the native
-platform and Lambda matrices, Node 20 and 24, the installed Terracotta comparison,
-source archive installation, and BigTIFF and sustained-load tests. Select
-**Run workflow** with **full** enabled to run that set on demand. A full manual
-run also checks external documentation links. Separate workflows check the
-Lambda demo and cloud host packaging on relevant pull requests and on demand.
+Pushes to `main` run the Linux x86-64 checks with Python 3.12 and Node 22. Docs
+and Chromium use the same repaired wheel. Select **Run workflow** with **full**
+enabled to run the full suite and check external documentation links. Separate
+workflows check the Lambda demo and cloud host packaging on relevant pull
+requests and on demand.
 
 Use the job name to locate a failure. Unit tests run through Cargo and
 `unittest`. Installed-wheel and browser contracts have named steps and attach
