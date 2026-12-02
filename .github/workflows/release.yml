@@ -78,10 +78,14 @@ jobs:
           name: source-distribution
           path: dist
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - name: Check distribution metadata
         run: |
-          python3 -m pip install twine==6.2.0
-          python3 -m twine check --strict dist/*
+          python -m pip install twine==6.2.0 'packaging>=24.2'
+          python -m twine check --strict dist/*
 
       - name: Verify tag, source and all five tested wheels
         env:
