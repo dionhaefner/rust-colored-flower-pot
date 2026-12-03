@@ -139,6 +139,6 @@ missing case, or unexpected oracle error. This is a shared-core correctness chec
 Installed-wheel/platform qualification remains separate. Native direct reads and
 opt-in samplers are explicitly disabled, no new numerical tolerance is inferred,
 and no benchmarks are run.
-The correctness workflow runs this same matrix and retains a separate report
-artifact. A configured workflow does not establish an execution or a pass.
+The raster and storage integration workflow runs this matrix and attaches its
+report to the run.
 The runner also rejects source changes during a run.

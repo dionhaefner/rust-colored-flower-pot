@@ -1,421 +1,61 @@
-name: Build and test wheels
+name: Python wheels
 
 on:
   workflow_call:
     inputs:
+      full:
+        type: boolean
+        default: false
+      installed:
+        type: boolean
+        default: true
+      python-matrix:
+        type: boolean
+        default: false
+      browser:
+        type: boolean
+        default: true
+      docs:
+        type: boolean
+        default: true
       release-version:
         type: string
-  workflow_dispatch:
-  pull_request:
-  push:
-    branches:
-      - main
 
 permissions:
   contents: read
 
 jobs:
   linux:
+    name: Linux x86-64
+    uses: ./.github/workflows/wheel-platform.yml
+    with:
+      runner: ubuntu-24.04
+      platform: linux-x86_64
+      full: ${{ inputs.full }}
+      installed: ${{ inputs.installed }}
+      python-matrix: ${{ inputs.python-matrix }}
+      browser: ${{ inputs.browser }}
+      docs: ${{ inputs.docs }}
+      release-version: ${{ inputs.release-version }}
+
+  other-platforms:
+    name: ${{ matrix.platform }}
+    if: inputs.full
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-24.04
-            id: linux-x86_64
-          - os: ubuntu-24.04-arm
-            id: linux-aarch64
-
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 120
-    env:
-      SETUPTOOLS_SCM_PRETEND_VERSION: ${{ inputs.release-version }}
-
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install wheel build tools
-        run: |
-          python -m pip install \
-            build==1.3.0 \
-            hatchling \
-            hatch-vcs \
-            zstandard==0.25.0 \
-            auditwheel==6.5.0 \
-            patchelf==0.17.2.4
-          rustup toolchain install 1.91.1 --profile minimal
-
-      - name: Check build failure diagnostics
-        run: |
-          python tests/build_errors.py
-          python tests/license_contracts.py
-
-      - name: Build native bundle and repaired abi3 wheel
-        run: |
-          RCFP_BUILD_PYTHON=python packaging/build-bundle.sh build/ci/ci-wheel-bundle
-          python -m pip install rustup==1.29.0.1
-          RCFP_BUNDLE_DIR="$PWD/build/ci/ci-wheel-bundle" python -m build --wheel --no-isolation --outdir build/ci/ci-wheels-raw
-
-          mkdir -p build/ci/ci-wheels
-          LD_LIBRARY_PATH="$PWD/build/ci/ci-wheel-bundle/lib" \
-            auditwheel repair \
-            build/ci/ci-wheels-raw/*.whl \
-            -w build/ci/ci-wheels
-
-      - name: Check wheel contents and tag
-        run: |
-          for wheel in build/ci/ci-wheels/*.whl; do
-            python3 packaging/verify-wheel.py "$wheel"
-          done
-
-      - name: Check editable install
-        run: |
-          RCFP_BUNDLE_DIR="$PWD/build/ci/ci-wheel-bundle" \
-            python -m pip install \
-            --no-build-isolation \
-            --no-deps \
-            -e .
-
-          python - <<'PYCODE'
-          import rcfp
-          assert "/python/rcfp/" in rcfp.__file__
-          assert "site-packages/rcfp/" in rcfp._native.__file__
-          assert rcfp._RUNTIME_ROOT.is_dir()
-          try:
-              rcfp.compute_metadata("rcfp-package-check-missing.tif")
-          except rcfp.RcfpError:
-              pass
-          else:
-              raise AssertionError("missing raster unexpectedly opened")
-          PYCODE
-
-          rcfp --version
-          rcfp --help
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: dist-${{ matrix.id }}
-          path: build/ci/ci-wheels/*.whl
-          if-no-files-found: error
-
-  desktop:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-15-intel
-            id: macos-x86_64
-          - os: macos-15
-            id: macos-arm64
-          - os: windows-2022
-            id: windows-amd64
-
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
-    env:
-      SETUPTOOLS_SCM_PRETEND_VERSION: ${{ inputs.release-version }}
-
-    defaults:
-      run:
-        shell: ${{ matrix.id == 'windows-amd64' && 'bash -el {0}' || 'bash' }}
-
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - uses: mamba-org/setup-micromamba@v2
-        if: runner.os == 'Windows'
-        with:
-          environment-name: qualification
-          create-args: >-
-            python=3.12 pip setuptools wheel gdal=3.10.3
-          cache-environment: true
-          init-shell: bash
-
-      - name: Install source build requirements
-        run: |
-          python -c 'import sys; assert sys.version_info[:2] == (3, 12), sys.executable'
-          python -m pip install \
-            build==1.3.0 \
-            hatchling \
-            hatch-vcs \
-            zstandard==0.25.0 \
-            "setuptools>=80,<81"
-
-      - name: Install wheel repair tool
-        run: |
-          if [[ "$RUNNER_OS" == macOS ]]; then
-            python -m pip install delocate==0.13.0
-          else
-            python -m pip install delvewheel==1.13.1 pefile==2024.8.26
-          fi
-
-      - name: Check native notice staging
-        run: python tests/license_contracts.py
-
-      - name: Install Rust and build the core
-        run: |
-          rustup toolchain install 1.91.1 --profile minimal
-          cargo build --locked --release
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            test -f target/release/rcfp.exe
-            test -f target/release/rcfp_core.dll
-          fi
-
-      - name: Install source build helper
-        run: python -m pip install rustup==1.29.0.1
-
-      - name: Build and repair wheel
-        run: |
-          native_target="$PWD/target"
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            native_target=$(cygpath -w "$native_target")
-          fi
-
-          RCFP_NATIVE_TARGET="$native_target" \
-            python -m build \
-            --wheel \
-            --no-isolation \
-            --outdir build/ci/ci-wheels-raw
-
-          mkdir -p build/ci/ci-wheels
-          if [[ "$RUNNER_OS" == macOS ]]; then
-            delocate-wheel \
-              --require-archs "$(uname -m)" \
-              -w build/ci/ci-wheels \
-              build/ci/ci-wheels-raw/*.whl
-          else
-            delvewheel repair \
-              --ignore-existing \
-              --analyze-existing \
-              --no-mangle-all \
-              -w build/ci/ci-wheels \
-              build/ci/ci-wheels-raw/*.whl
-          fi
-
-      - name: Check source-built wheel without repair
-        run: |
-          python -m pip install \
-            --no-deps \
-            --target build/ci/ci-raw-install \
-            build/ci/ci-wheels-raw/*.whl
-
-          PYTHONPATH="$PWD/build/ci/ci-raw-install" python - <<'PYCODE'
-          import sqlite3
-          import ssl
-
-          import rcfp
-
-          metadata = rcfp.compute_metadata("tests/fixtures/corpus/red.tif")
-          assert metadata["valid_percentage"] > 0
-          PYCODE
-
-      - name: Check wheel contents and tag
-        run: |
-          for wheel in build/ci/ci-wheels/*.whl; do
-            python packaging/verify-wheel.py "$wheel"
-          done
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: dist-${{ matrix.id }}
-          path: build/ci/ci-wheels/*.whl
-          if-no-files-found: error
-
-  installed-wheel:
-    needs:
-      - linux
-      - desktop
-
-    strategy:
-      fail-fast: false
-      matrix:
-        platform:
-          - os: ubuntu-24.04
-            id: linux-x86_64
-          - os: ubuntu-24.04-arm
-            id: linux-aarch64
-          - os: macos-15-intel
-            id: macos-x86_64
-          - os: macos-15
-            id: macos-arm64
-          - os: windows-2022
-            id: windows-amd64
-        python-version:
-          - "3.12"
-          - "3.13"
-          - "3.14"
-
-    runs-on: ${{ matrix.platform.os }}
-    timeout-minutes: 45
-
-    defaults:
-      run:
-        shell: bash
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: dist-${{ matrix.platform.id }}
-          path: build/ci/ci-wheels
-
-      - name: Install final wheel with pip and verify runtime
-        run: |
-          python -c 'import sys; assert sys.version_info[:2] == tuple(map(int, "${{ matrix.python-version }}".split("."))), sys.executable'
-          python -m venv build/ci/ci-wheel-venv
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            wheel_python=build/ci/ci-wheel-venv/Scripts/python.exe
-          else
-            wheel_python=build/ci/ci-wheel-venv/bin/python
-          fi
-
-          "$wheel_python" -m pip install build/ci/ci-wheels/*.whl
-          "$wheel_python" -I -c "import rcfp; print(rcfp.__file__)"
-
-          for wheel in build/ci/ci-wheels/*.whl; do
-            "$wheel_python" packaging/verify-wheel.py "$wheel"
-          done
-
-          "$wheel_python" -I \
-            -c "import rcfp; assert rcfp._native.__file__.endswith(('.abi3.so', '.pyd'))"
-          "$wheel_python" -I - <<'PYCODE'
-          import sqlite3
-          import ssl
-
-          import rcfp
-
-          metadata = rcfp.compute_metadata("tests/fixtures/corpus/red.tif")
-          assert metadata["valid_percentage"] > 0
-          try:
-              rcfp.compute_metadata("rcfp-package-check-missing.tif")
-          except rcfp.RcfpError:
-              pass
-          else:
-              raise AssertionError("missing raster unexpectedly opened")
-          PYCODE
-
-          "$wheel_python" -m pip install "numpy>=2.2,<3" "Pillow>=13,<14"
-
-          if [[ "${{ matrix.platform.id }}" == linux-x86_64 && \
-                "${{ matrix.python-version }}" == 3.12 ]]; then
-            "$wheel_python" -m pip install coverage==7.10.7
-            "$wheel_python" -m coverage run \
-              --branch \
-              --source=rcfp \
-              tests/contract_suite.py \
-              --wheel build/ci/ci-wheels/*.whl \
-              --out build/ci/ci-contracts
-            mkdir -p build/ci/coverage
-            "$wheel_python" -m coverage json -o build/ci/coverage/python.json
-            "$wheel_python" -m coverage xml -o build/ci/coverage/python.xml
-            "$wheel_python" tests/coverage-summary.py \
-              python \
-              build/ci/coverage/python.json \
-              >> "$GITHUB_STEP_SUMMARY"
-          else
-            "$wheel_python" tests/contract_suite.py \
-              --wheel build/ci/ci-wheels/*.whl \
-              --out build/ci/ci-contracts
-          fi
-
-          "$wheel_python" tests/remote_contracts.py --out build/ci/ci-remote
-          "$wheel_python" docs/tools/generate_reference.py
-          "$wheel_python" docs/tools/verify.py --out build/ci/ci-docs-examples
-
-          RCFP_COMPAT_PROFILE=terracotta \
-            TC_RUST_MERCATOR_FAST=1 \
-            TC_PREFETCH_TILE_RING=1 \
-            TC_RUST_UTM_FAST=1 \
-            "$wheel_python" tests/compatibility_contracts.py \
-            --wheel build/ci/ci-wheels/*.whl \
-            --out build/ci/ci-compatibility
-          RCFP_COMPAT_PROFILE=terracotta \
-            "$wheel_python" tests/remote_contracts.py \
-            --out build/ci/ci-remote-compatibility
-
-          if [[ "${{ matrix.platform.id }}" == linux-x86_64 && \
-                "${{ matrix.python-version }}" == 3.12 ]]; then
-            tests/reference/bootstrap.sh
-            RCFP_COMPAT_PROFILE=terracotta \
-              TC_RUST_MERCATOR_FAST=1 \
-              TC_PREFETCH_TILE_RING=1 \
-              TC_RUST_UTM_FAST=1 \
-              "$wheel_python" tests/compatibility_contracts.py \
-              --wheel build/ci/ci-wheels/*.whl \
-              --reference-python .venv-reference/bin/python \
-              --out build/ci/ci-compatibility-reference
-            python tests/reference/compatibility.py \
-              --candidate-python "$wheel_python" \
-              --reference-python .venv-reference/bin/python \
-              --out build/ci/ci-compatibility-upstream
-          fi
-
-          if [[ "${{ matrix.python-version }}" == "3.12" ]]; then
-            "$wheel_python" -m pip install rasterio==1.4.4
-            "$wheel_python" tests/stac_contracts.py \
-              --wheel build/ci/ci-wheels/*.whl \
-              --out build/ci/ci-stac
-            "$wheel_python" tests/platform_smoke.py --out build/ci/ci-wheel-smoke
-            native_binary=$("$wheel_python" -c 'import rcfp; print(rcfp._RUNTIME_ROOT / "bin" / ("rcfp.exe" if __import__("sys").platform == "win32" else "rcfp"))')
-            "$wheel_python" tests/stac_serving.py --binary "$native_binary" --wheel build/ci/ci-wheels/*.whl --out build/ci/ci-stac-serving
-            "$wheel_python" tests/layer_contracts.py --binary "$native_binary" --wheel build/ci/ci-wheels/*.whl --out build/ci/layer-contracts
-            "$wheel_python" tests/diagnostic_contracts.py --binary "$native_binary" --out build/ci/diagnostics
-            "$wheel_python" tests/catalog_contracts.py --binary "$native_binary" --wheel build/ci/ci-wheels/*.whl --out build/ci/catalog-contracts
-            "$wheel_python" -m pip install jsonschema==4.25.1
-            "$wheel_python" tests/native_services.py --binary "$native_binary" --wheel build/ci/ci-wheels/*.whl --out build/ci/native-services
-            "$wheel_python" tests/python_compute_contracts.py --wheel build/ci/ci-wheels/*.whl --out build/ci/python-compute
-            if [[ "${{ matrix.platform.id }}" == linux-x86_64 ]]; then
-              "$wheel_python" tests/request_cost.py --binary "$native_binary" --out build/ci/request-cost
-              sudo apt-get update
-              sudo apt-get install -y nginx
-              "$wheel_python" -m pip install playwright==1.55.0
-              "$wheel_python" -m playwright install --with-deps chromium
-              "$wheel_python" tests/native_services.py --binary "$native_binary" --wheel build/ci/ci-wheels/*.whl --browser --out build/ci/native-services-browser
-              "$wheel_python" tests/python_compute_contracts.py --wheel build/ci/ci-wheels/*.whl --browser --out build/ci/python-compute-browser
-              "$wheel_python" tests/rendered_cache_contracts.py --binary "$native_binary" --nginx /usr/sbin/nginx --browser --out build/ci/rendered-cache
-            fi
-            "$wheel_python" -m pip uninstall -y rasterio numpy Pillow
-            "$wheel_python" tests/verify-runtime-without-rasterio.py \
-              --database build/ci/ci-wheel-smoke/platform.sqlite
-          fi
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: wheel-test-${{ matrix.platform.id }}-py${{ matrix.python-version }}
-          path: |
-            build/ci/ci-wheel-smoke/
-            build/ci/layer-contracts/
-            build/ci/catalog-contracts/
-            build/ci/native-services/
-            build/ci/python-compute/
-            build/ci/python-compute-browser/
-            build/ci/native-services-browser/
-            build/ci/request-cost/
-            build/ci/rendered-cache/
-            build/ci/ci-stac/
-            build/ci/ci-contracts/
-            build/ci/ci-remote/
-            build/ci/ci-docs-examples/
-            build/ci/ci-remote-compatibility/
-            build/ci/ci-compatibility/
-            build/ci/ci-compatibility-reference/
-            build/ci/ci-compatibility-upstream/
-            build/ci/coverage/
-          retention-days: 14
+          - runner: ubuntu-24.04-arm
+            platform: linux-aarch64
+          - runner: macos-15-intel
+            platform: macos-x86_64
+          - runner: macos-15
+            platform: macos-arm64
+          - runner: windows-2022
+            platform: windows-amd64
+    uses: ./.github/workflows/wheel-platform.yml
+    with:
+      runner: ${{ matrix.runner }}
+      platform: ${{ matrix.platform }}
+      full: true
+      release-version: ${{ inputs.release-version }}

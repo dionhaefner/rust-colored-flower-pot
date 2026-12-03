@@ -57,10 +57,9 @@ The public demo opens over a simplified [OpenFreeMap Positron](https://openfreem
 basemap. Choose **World land**, **OpenStreetMap**, or **None** in the basemap
 menu. The raster opens at full opacity.
 
-The demo header links to GitHub and describes the cloud setup. When configured,
-the session count shows how many demo tabs sent a heartbeat in the last two
-minutes. Each visible tab sends a random ID once a minute and when it becomes
-visible. The ID is kept in memory for the life of the page.
+The **RCFP demo** heading links to this guide. Hover over or tap the information
+icon for an overview and a link to the GitHub repository. The hardware and
+hosting details are under **Details → About this demo**.
 
 ## Deployment layout
 
@@ -78,11 +77,8 @@ metadata for the opening contrast and uses raster bounds when the scene leaves
 the opening view unspecified.
 
 Infrastructure and deployment helpers live in `packaging/demo/`. Two CloudFormation
-stacks separate S3/ECR storage from the functions, permissions and logs. A
-separate Lambda reports active sessions using an on-demand DynamoDB table.
-The table stores random tab IDs and expiry times. Expired entries leave the
-count immediately and DynamoDB removes them asynchronously. Optional budget
-alerts use the global AWS Budgets API. Deployment uses the AWS CLI.
+stacks separate S3/ECR storage from the function, permissions and logs. Optional
+budget alerts use the global AWS Budgets API. Deployment uses the AWS CLI.
 
 ## Build and check without credentials
 
@@ -117,11 +113,10 @@ python tests/demo_contracts.py --binary dist/bundle/bin/rcfp --out build/demo-na
 
 Install AWS CLI v2 and authenticate using your account's normal CLI credential
 workflow. The deployment identity needs permission to manage CloudFormation,
-S3, ECR, Lambda, DynamoDB, IAM roles and CloudWatch Logs. Budget creation additionally
+S3, ECR, Lambda, IAM roles and CloudWatch Logs. Budget creation additionally
 requires AWS Budgets permissions through its `us-east-1` endpoint, independently
-of the deployment region. The tile function can read rasters and write its
-invocation logs. The presence function can update and query its own table and
-write its invocation logs. Keep credentials outside the repository.
+of the deployment region. The function's own role has only raster reads
+and invocation log writes. Keep credentials outside the repository.
 
 Choose one AWS region and the browser **origin**, which excludes the Pages project
 path. For `https://your-user.github.io/your-project/demo/`, use
@@ -139,31 +134,30 @@ For a local viewer, use `--origin http://127.0.0.1:8000`. Repeat `--origin`
 to allow both local and Pages origins, or add `http://127.0.0.1:5100` for
 `rcfp connect --port 5100`. Plain HTTP origins are limited to loopback hosts.
 
-This command creates billable resources and public APIs. It builds and tests the
-tile image with the packaged rasters, uploads the rasters to digest-addressed S3
-paths, pushes the image to ECR, and deploys both functions. It checks discovery,
-CORS, and a decoded PNG through the tile URL, and checks that the presence URL
-includes a heartbeat in the active count. Docker login stores an expiring ECR
-token using Docker's configured credential storage.
+This command creates billable resources and a public API. It creates storage, builds an image using digest-addressed S3 paths, and checks
+it locally with the packaged rasters. It uploads those rasters to S3, pushes to
+ECR, deploys the function, and checks discovery, CORS and a decoded PNG through
+the actual Function URL. Docker login stores an expiring ECR token using Docker's
+configured credential storage.
 
-The output gives `ApiUrl`, `PresenceApiUrl`, and `FunctionName`. The output
-directory retains the image digest, stack outputs, and deployment parameters
-for rollback and qualification. Use a fresh output directory for each update.
-The default stack names are `rcfp-demo` and `rcfp-demo-storage`. Stack names
-are limited to 50 characters.
+The output gives `ApiUrl` and `FunctionName`. The output directory retains the
+image digest, stack outputs and deployment parameters. Keep it for rollback and
+qualification. Use a fresh output directory for each update. The default stack
+names are `rcfp-demo` and `rcfp-demo-storage`. Stack names are limited to 50 characters.
 
 Both invocation permissions required by public Function URLs are in the template.
-Each function supplies CORS headers. The tile function uses anchored origin
-patterns. The presence function checks the exact browser origin and accepts
-anonymous heartbeats, so the count is approximate.
+RCFP supplies CORS headers itself, with anchored allowed-origin patterns. The URL
+resource supplies no additional CORS configuration, avoiding duplicate headers.
+CORS does not authenticate callers or restrict command-line access.
 
 After AWS assigns the Function URL, the helper configures `PublicUrl` with that
 HTTPS origin in a second stack update. This supplies absolute HTTPS links in
 TileJSON and point discovery. Keep this parameter in saved rollback settings.
 
-Some new AWS accounts have concurrency quotas too small to reserve eight tile
-invocations and two presence invocations while leaving AWS's required unreserved
-capacity. Check the regional quota and request an increase if necessary.
+Some new AWS accounts have concurrency quotas too small to reserve the default
+eight invocations while leaving AWS's required unreserved capacity. Check the
+regional quota and request an increase if necessary. Account eligibility and
+quotas need actual credentials.
 
 ## Publish the viewer alongside the docs
 
@@ -173,7 +167,6 @@ the GitHub CLI:
 ```sh
 gh api --method POST repos/OWNER/REPO/pages -f build_type=workflow
 gh variable set DEMO_API_URL --body 'https://YOUR_FUNCTION.lambda-url.REGION.on.aws/'
-gh variable set DEMO_PRESENCE_URL --body 'https://YOUR_PRESENCE_FUNCTION.lambda-url.REGION.on.aws/'
 gh variable set PUBLISH_DOCS --body true
 gh workflow run docs.yml --ref main
 ```
@@ -181,8 +174,7 @@ gh workflow run docs.yml --ref main
 For an existing Pages site, use `--method PUT` to update its build type. The
 documentation workflow publishes the complete site, including `/explore/` and `/demo/`, only
 from `main` when `PUBLISH_DOCS=true`. With no API URL configured, `/demo/` displays
-an availability message and deployment instructions. The session count appears
-when `DEMO_PRESENCE_URL` is set. Changing either URL requires
+an availability message and deployment instructions. Changing the URL requires
 rebuilding the site. Keep the deployed backend and viewer revision compatible.
 
 For a local static export:
@@ -190,7 +182,6 @@ For a local static export:
 ```sh
 python packaging/demo/export-viewer.py \
   --api-url https://YOUR_FUNCTION.lambda-url.REGION.on.aws/ \
-  --presence-url https://YOUR_PRESENCE_FUNCTION.lambda-url.REGION.on.aws/ \
   --revision YOUR_PUBLIC_DATA_REVISION \
   --out build/site/demo
 python -m http.server --directory build/site 8000
@@ -202,18 +193,13 @@ before testing cross-origin calls from a local site.
 
 ## Costs and operation
 
-The tile defaults use on-demand Lambda with 2 GiB memory, a 30-second invocation
+The defaults use on-demand Lambda with 2 GiB memory, a 30-second invocation
 timeout, one raster worker per environment, eight concurrent environments and
 seven-day log retention. No provisioned concurrency, VPC, NAT gateway or API
 Gateway is provisioned. AWS supplies temporary execution-role credentials for S3.
 Each environment has its own source handles and caches. Scale-out does not share
 those caches. The supplied imagery covers a small lagoon near Venice and carries
 Copernicus attribution in the viewer and metadata.
-
-The session counter uses a separate 128 MiB Lambda with two reserved concurrent
-invocations and an on-demand DynamoDB table with read and write throughput
-limits. Heartbeats add Lambda invocations and DynamoDB reads and writes to the
-demo's costs.
 
 The [Lambda free tier](https://aws.amazon.com/lambda/pricing/) is shared with other
 account usage. S3 storage/requests, ECR image storage, logs and transfer can incur

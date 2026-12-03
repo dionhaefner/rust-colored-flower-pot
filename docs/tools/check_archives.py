@@ -19,6 +19,10 @@ def main():
         prefix = names[0].split("/")[0] + "/"
         required = (
             "docs/conf.py",
+            "docs/requirements-test.txt",
+            "tests/requirements-imaging.txt",
+            "tests/requirements-raster.txt",
+            "tests/requirements-browser.txt",
             "docs/reference/javascript.md",
             "js/sdk/package.json",
             "js/sdk/index.js",
@@ -47,7 +51,7 @@ def main():
             "docs/examples/application-evaluation.md",
             "tests/fixtures/README.md",
             "tests/corpus_contracts.py",
-            "tests/license_contracts.py",
+            "tests/test_license_contracts.py",
             "tests/test_corpus_contracts.py",
             "tests/upgrade_contracts.py",
             "docs/examples/create_catalog.py",
@@ -83,7 +87,6 @@ def main():
             "docs/how-to/stac.md",
             "docs/how-to/demo.md",
             "packaging/demo/export-viewer.py",
-            "packaging/demo/presence.js",
             "packaging/stage-licenses.py",
             "packaging/demo/prepare.py",
             "packaging/demo/template.yaml",
@@ -139,6 +142,7 @@ def main():
             or "/design/" in name
             or "/docs/_build/" in name
             or "/.cache/" in name
+            or "/.github/" in name
             or "/node_modules/" in name
             for name in names
         )

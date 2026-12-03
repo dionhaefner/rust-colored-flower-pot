@@ -1,0 +1,6 @@
+-r requirements-raster.txt
+-r requirements-browser.txt
+boto3==1.43.99
+hatchling>=1.27,<2
+patchelf==0.17.2.4
+zstandard==0.25.0

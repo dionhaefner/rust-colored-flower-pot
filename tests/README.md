@@ -47,23 +47,43 @@ in the [native feature examples](../docs/tutorials/native-demos.md). The browser
 SDK examples and server operations are covered by the browser/diagnostic runners.
 
 Keep assertions, required case manifests, fixture provenance, and pinned oracle
-expectations in this directory. Write generated outcomes to fresh ignored `build/`
-directories. CI retains them as run artifacts. A saved outcome does not establish
-that the current source or artifact passes. The native, wheel, correctness, and
-documentation workflows are configured to rerun checks on pull requests and
-pushes to `main`. Expensive and environment-specific qualification is described
-in the [support matrix](../docs/reference/support.md).
+expectations in this directory. Use fresh output directories under ignored
+`build/`. CI attaches reports to the jobs that produced them.
 
-| Layer                         | Entry point                                                                                                                 | CI lane                                 | What it checks                                                                                                                                                                    |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Rust unit tests               | `cargo test --locked`                                                                                                       | Native platforms                        | Core parser, expression, raster, settings, and storage logic on five OS/architecture cells.                                                                                       |
-| Native profile corrections    | `python tests/native_contracts.py --binary BINARY --out OUT`                                                                | Native platforms                        | Both profiles: ingest validation/rollback, stale metadata, signed extrema, rotated validity hulls, percentile endpoints, empty dimensions, HTTP errors/specification, and modulo. |
-| Rust SQL/remote integration   | `cargo test --locked --features storage-integration --test storage_sql --test storage_remote`                               | Correctness services                    | Disposable MySQL/PostgreSQL databases and remote storage with real services.                                                                                                      |
-| Installed-wheel end-to-end    | `python tests/contract_suite.py --wheel WHEEL --out OUT`                                                                    | Wheels: 5 platforms × 3 Python versions | 53 required public Python, WSGI, CLI, HTTP, raster, metadata, and SQLite cases.                                                                                                   |
-| Terracotta compatibility      | `RCFP_COMPAT_PROFILE=terracotta python tests/compatibility_contracts.py --wheel WHEEL --out OUT`                            | Wheels: 5 platforms × 3 Python versions | Required legacy Python/CLI/WSGI and catalog contracts. Linux also replays against pinned Terracotta using `--reference-python`.                                                   |
-| Other standalone end-to-end   | `tests/storage_contracts.py`, `remote_contracts.py`, `browser_contracts.py`, `platform_smoke.py`, `lambda_runtime_smoke.py` | Correctness, wheels, native platforms   | Live databases, HTTP ranges, Chromium UI, real raster, and official local Lambda runtime.                                                                                         |
-| Large-file and resource tests | `tests/large_raster_contracts.py`, `resource_contracts.py`                                                                  | Scheduled, manual, or tag correctness   | Physical BigTIFF reads above 4 GiB and concurrent server resource behavior.                                                                                                       |
-| Pinned reference comparison   | `tests/reference/differential.py`, `upstream.py`, `compatibility.py`                                                        | Correctness and wheels                  | 26 candidate comparisons, selected documented driver cases, and the pinned reference test baseline.                                                                               |
+## Which checks run in CI
+
+| Check                                                       | Local entry point                                                                                                              | GitHub Actions job                      |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- |
+| Rust unit and integration tests                             | `cargo test --locked`                                                                                                          | Native core and Lambda runtime          |
+| Python unit and build helper tests                          | See the commands below                                                                                                         | Python unit tests                       |
+| SDK transport, declarations, and npm package                | `node tests/sdk_contracts.mjs`, plus the [SDK test commands](../docs/how-to/release-sdk.md)                                    | JavaScript SDK tests                    |
+| Native and Terracotta profile behavior                      | `python tests/native_contracts.py --binary BINARY --out OUT`                                                                   | Native core and Lambda runtime          |
+| Raster and HTTP reference comparisons                       | `tests/reference/differential.py`, `raster_boundaries.py`, and `tests/tiff_backend.py`                                         | Raster and storage integration          |
+| Live SQL and remote storage                                 | `cargo test --locked --features storage-integration --test storage_sql --test storage_remote` and `tests/storage_contracts.py` | Raster and storage integration          |
+| Installed Python, WSGI, CLI, HTTP and SQLite                | `python tests/contract_suite.py --wheel WHEEL --out OUT`                                                                       | Installed wheel                         |
+| Terracotta Python, CLI, WSGI and catalog behavior           | `RCFP_COMPAT_PROFILE=terracotta python tests/compatibility_contracts.py --wheel WHEEL --out OUT`                               | Installed wheel                         |
+| Viewer, SDK maps, STAC, native services, and Python compute | `tests/browser_contracts.py` and the feature runners documented below                                                          | Chromium against the installed server   |
+| BigTIFF offsets, range reads and sustained load             | `tests/large_raster_contracts.py` and `tests/resource_contracts.py`                                                            | BigTIFF and sustained load on full runs |
+
+Pull request checks depend on the files changed. Full manual runs and Python
+releases cover the supported platform and runtime matrices. Pushes to `main`
+use Linux x86-64, Python 3.12, and Node 22. The
+[contributor guide](../docs/contributing.md#continuous-integration) lists the
+checks by path and explains the artifact handoffs.
+
+To run the Python unit tests in a development environment with Python 3.12:
+
+```sh
+python -m pip install -r tests/requirements-unit.txt
+python -m unittest discover -s tests
+python -m unittest discover -s tests/reference
+```
+
+The build diagnostic tests use a Linux-only mock Cargo failure ahead of
+compilation. The notice tests exercise license staging from temporary fixtures.
+The built-wheel smoke test in `tests/wheel_smoke.py` verifies import locations and
+loading the native runtime. The JSON and JUnit contract runners still take the
+wheel path explicitly so they can identify it in their reports.
 
 `rendered_cache_contracts.py` verifies publication and conditional responses
 across the installed Python wheel, WSGI, native HTTP and Lambda. On Linux,
@@ -71,16 +91,14 @@ run it with `--binary`, a fresh `--out`, and optionally `--nginx /usr/sbin/nginx
 --browser` to exercise the downloadable proxy/browser examples. Three paired
 nine-tile trials measure encoded retention, conditional bandwidth, RSS and
 duplicate work using checksum-pinned real pixels with explicit Mercator geometry.
-Reports list unavailable nginx/Chromium checks separately. The Linux x86_64
-CPython 3.12 wheel job runs the complete suite.
+Reports list unavailable nginx/Chromium checks separately. The Chromium job
+runs the complete suite with the Linux x86-64 wheel.
 
 The demo's credentials-free runtime and Pages checks are in
 `tests/demo_contracts.py`. Run them with `--image rcfp-demo` after building the
 demo image, or `--binary dist/bundle/bin/rcfp` for the native Runtime API adapter.
 Run `python -m unittest discover -s tests -p test_demo_budget.py` for the global
 budget API configuration, repeated updates and subscriber-preservation checks.
-Run `python -m unittest discover -s tests -p test_demo_presence.py` with the
-infrastructure dependencies installed to check heartbeat validation and counting.
 The [demo guide](../docs/how-to/demo.md) describes deployment and qualification.
 The independent preview in `fixtures/demo/` was acquired with Terracotta 0.10.1
 and GDAL 3.10.3 using `reference/acquire_demo.py`. Its manifest pins the raster
@@ -94,21 +112,20 @@ adds pinned polar/dateline DEMs, rotated grids, dataset masks/RGBA, unusual CRSs
 overviews, source edges, and all 16 supported warp/read method pairs. It checks
 both profiles through the freshly built shared core and writes per-case failures
 without benchmarks. Its acquisition manifest is `fixtures/geography-sources.json`.
-Generated derivatives and results stay in ignored storage. The correctness
-workflow runs the same general-reader matrix, with native direct reads explicitly
+Generated derivatives and results stay in ignored storage. Raster and storage
+integration runs the same general-reader matrix, with native direct reads explicitly
 disabled, and retains its report separately.
 
-Run `python tests/build_errors.py` with pip and the Hatch build dependencies
-installed to check Linux build failure diagnostics through wheel and editable
-metadata hooks. A deliberately failing Cargo executable checks that the original
-error and exit status remain visible without an unrelated backend traceback.
+Build diagnostics are covered by `tests/test_build_errors.py`. The tests call
+the wheel and editable build hooks with a deliberately failing Cargo stub or a
+missing helper and verify the resulting error.
 
-`python tests/license_contracts.py` checks shared runtime notices and platform
+`python tests/test_license_contracts.py` checks shared runtime notices and platform
 Cargo notice collection without compiling or downloading dependencies. Wheel
 qualification also requires the native and embedded-asset inventories in the
 final repaired artifact.
 
-The correctness services job publishes Rust source line coverage from its unit,
+The storage integration job publishes Rust source line coverage from its unit,
 SQL/remote integration, and instrumented native catalog operations. The Linux
 x86_64 / CPython 3.12 installed-wheel job publishes separate Python adapter line
 and branch coverage from the in-process contract suite. GitHub job summaries show
@@ -121,8 +138,8 @@ reports establish a stable value.
 `coverage-summary.py` renders those Rust LCOV and Python JSON reports for GitHub
 job summaries. `ci-gdal-env.py` records the test environment's conda GDAL library
 and data paths for subsequent CI steps. `verify-runtime-without-rasterio.py`
-checks the installed wheel's native discovery, rendering, and CLI after the smoke
-fixtures have been prepared and Rasterio, NumPy, and Pillow have been removed.
+checks the installed wheel's native discovery, rendering, and CLI in a clean
+environment with the smoke fixtures and no Rasterio, NumPy, or Pillow.
 
 ## Real-raster smoke fixtures
 
@@ -201,8 +218,8 @@ native default MySQL singleband/RGB stretches, compatibility failures, and metad
 invalidation/lazy fill on every engine.
 
 Both profiles also run a short eight-client render admission check with three
-raster workers and a 64-job queue. The full 180-second resource suite remains a
-separate scheduled/manual gate. Compatibility wheel contracts verify that SQL
+raster workers and a 64-job queue. Full CI runs also exercise the 180-second
+resource suite. Compatibility wheel contracts verify that SQL
 credential/TLS URL changes obtain different drivers. Live provider round trips
 warm a connection, reject an incompatible TLS mode through another driver, and
 check that the original connection still works.
@@ -236,8 +253,7 @@ installed npm tarball. Install the locked TypeScript tooling with
 `node tests/sdk_release.mjs` and `node tests/sdk_package.mjs build/sdk-package-check`.
 The package runner checks the exact file boundary and source bytes before compiling
 and executing a consumer of both public exports. Use a fresh output directory.
-The reusable SDK workflow runs through correctness qualification and independent
-SDK releases. See [testing and releases](../docs/how-to/release-sdk.md).
+CI and the independent npm release workflow share these SDK checks. See [testing and releases](../docs/how-to/release-sdk.md).
 
 `python tests/sdk_versioning.py` uses Hatch VCS in a temporary Git repository to
 check that interleaved stable/prerelease SDK tags preserve Python VCS versions.
@@ -249,9 +265,9 @@ source blocks and masks, and compares rendered tiles from the original, local
 derivative, and a byte-range HTTP server. It requires an actual range request
 above 4 GiB. `resource_contracts.py` repeatedly requests a real tile with
 concurrent clients, checks image stability and error recovery, and bounds RSS
-and file descriptor growth. These larger checks run on scheduled, manual, and
-tag qualification. Their reports are retained without uploading the multi-GB
-fixture.
+and file descriptor growth. These larger checks run when a PR changes raster
+code, and on full CI runs and Python release tags. CI retains the reports
+without uploading the multi-GB fixture.
 
 ## Real map-navigation performance
 
@@ -685,5 +701,4 @@ nodata declarations, decimation and value-preserving Float64 casts isolate numer
 and validity contracts. Callback algorithms are test model declarations. No RCFP
 output becomes an oracle. The report records the exact wheel hash, Python runtime,
 every case, metrics and separate skips/exclusions. Python 3.12 wheel CI cells run
-the suite. Linux additionally prepares browser execution. Prepared CI is separate
-from completed local platform qualification.
+the suite. The Linux x86-64 Chromium job includes the browser cases.

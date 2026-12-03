@@ -10,10 +10,14 @@ import platform
 import shutil
 import sys
 import tarfile
+import tempfile
+import time
 import urllib.request
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
+from http.client import IncompleteRead
 from pathlib import Path, PurePosixPath
+from urllib.error import HTTPError, URLError
 
 import zstandard
 
@@ -31,19 +35,34 @@ def download(package: dict, cache: Path) -> Path:
     ):
         return archive
     url = f"{CHANNEL}/{package['subdir']}/{package['filename']}"
-    partial = archive.with_name(archive.name + ".part")
-    digest = hashlib.sha256()
-    with (
-        urllib.request.urlopen(url, timeout=90) as response,
-        partial.open("wb") as output,
-    ):
-        while block := response.read(1024 * 1024):
-            digest.update(block)
-            output.write(block)
-    if digest.hexdigest() != expected or partial.stat().st_size != package["size"]:
-        partial.unlink(missing_ok=True)
-        raise RuntimeError(f"archive checksum or size mismatch: {url}")
-    partial.replace(archive)
+    with tempfile.TemporaryDirectory(prefix=".download-", dir=archive.parent) as work:
+        partial = Path(work) / archive.name
+        for attempt in range(1, 4):
+            digest = hashlib.sha256()
+            try:
+                with (
+                    urllib.request.urlopen(url, timeout=90) as response,
+                    partial.open("wb") as output,
+                ):
+                    while block := response.read(1024 * 1024):
+                        digest.update(block)
+                        output.write(block)
+            except (ConnectionError, IncompleteRead, TimeoutError, URLError) as error:
+                if isinstance(error, HTTPError) and not (
+                    error.code in (408, 429) or 500 <= error.code < 600
+                ):
+                    raise
+                if attempt == 3:
+                    raise RuntimeError(
+                        f"download failed after {attempt} attempts: {url}"
+                    ) from error
+                print(f"Retrying {url} after {error}", file=sys.stderr)
+                time.sleep(2 ** (attempt - 1))
+            else:
+                break
+        if digest.hexdigest() != expected or partial.stat().st_size != package["size"]:
+            raise RuntimeError(f"archive checksum or size mismatch: {url}")
+        partial.replace(archive)
     return archive
 
 

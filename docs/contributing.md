@@ -33,9 +33,9 @@ python -m playwright install chromium
 python docs/tools/browser_check.py --html docs/_build/html --out build/docs-browser
 ```
 
-Use fresh output directories for verification runs. The installed-wheel platform
-matrix also runs the example checks on its matching operating systems and Python
-versions. This covers the scripts behind the POSIX and PowerShell instructions.
+Use fresh output directories for verification runs. The full wheel matrix also
+runs the examples on each supported OS and Python version, including the scripts
+behind the POSIX and PowerShell instructions.
 
 Write each page for one reader need: guided learning in tutorials, task completion
 in how-to guides, exact interfaces in reference, understanding in explanation.
@@ -67,12 +67,36 @@ Markdown/YAML/JSON/HTML/CSS/JavaScript and lint applicable source. Rust hooks us
 `rust-toolchain.toml` with rustfmt/clippy components. See the repository's
 `tests/README.md` for product-test commands. Docs smoke complements those suites.
 
-## CI and hosting
+## Continuous integration
 
-The documentation workflow builds an installed wheel, extracts reference, runs
-examples and browser checks, and uploads the HTML and verification results.
-Release assembly requires that workflow. External-link checking runs separately
-from deterministic local link checking.
+Open **CI** in GitHub Actions for the pull request checks. **Select CI checks**
+lists the checks for the cumulative PR diff. A new commit cancels the superseded
+run. Mixed changes run the checks for each area.
+
+| Changes                                                 | Checks                                                                                                             |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Documentation                                           | Strict Sphinx build, local links, and examples using the Linux wheel                                               |
+| JavaScript SDK                                          | Node 20/22/24 package checks and Chromium                                                                          |
+| Demo viewer                                             | Chromium and the separately filtered Lambda demo and cloud host checks                                             |
+| Rust                                                    | Linux native, installed wheel, Chromium, raster, and SQL checks. Raster code also runs BigTIFF and sustained load. |
+| Python package                                          | Unit tests, Linux wheels on Python 3.12–3.14, and Chromium                                                         |
+| CI, shared packaging, native ABI, or unclassified paths | Full suite, including all five wheel targets, both Lambda architectures, and source archive installation           |
+| Contributor instructions or GitHub templates            | Path selection only                                                                                                |
+
+Pushes to `main` run the Linux x86-64 checks with Python 3.12 and Node 22. Docs
+and Chromium use the same repaired wheel. Select **Run workflow** with **full**
+enabled to run the full suite and check external documentation links. Separate
+workflows check the Lambda demo and cloud host packaging on relevant pull
+requests and on demand.
+
+Use the job name to locate a failure. Unit tests run through Cargo and
+`unittest`. Installed-wheel and browser contracts have named steps and attach
+reports or screenshots to the run. The [test guide](https://github.com/dionhaefner/rust-colored-flower-pot/blob/main/tests/README.md)
+lists local commands. A passing job supplies evidence for the named artifact,
+runtime, or behavior. The [support matrix](reference/support.md) describes the
+limits of that evidence, including deployments that require real services.
+
+## Documentation hosting
 
 The root `.readthedocs.yaml` configures a versioned Sphinx build from the matching
 source/artifact, using [Read the Docs configuration](https://docs.readthedocs.com/platform/stable/config-file/v2.html).
@@ -84,9 +108,9 @@ locally does not itself create an account connection or publish a site.
 ## Publish the Python package
 
 Tag a commit on `main` as `vMAJOR.MINOR.PATCH` for a final release or
-`vMAJOR.MINOR.PATCH.rcN` for a release candidate. Both tags run the same
-qualification checks and publish the verified wheels and source archive to PyPI
-using the `pypi` environment. A tag such as `v1.0.0.rc1` publishes the package
+`vMAJOR.MINOR.PATCH.rcN` for a release candidate. Both tags run the
+full CI test set against the tagged commit and publish the tested wheels and
+source archive to PyPI using the `pypi` environment. A tag such as `v1.0.0.rc1` publishes the package
 version `1.0.0rc1`. The triggering tag determines the package version even when
 the candidate and final tags point to the same commit. To try that specific
 candidate, install it with `python -m pip install rcfp==1.0.0rc1`.

@@ -41,9 +41,8 @@ ignored storage. Candidate output is never a reference golden.
 Detailed commands and prerequisites are maintained in the repository's
 [test guide](https://github.com/dionhaefner/rust-colored-flower-pot/blob/main/tests/README.md)
 and [reference guide](https://github.com/dionhaefner/rust-colored-flower-pot/blob/main/tests/reference/README.md).
-The correctness workflow runs integrity and corruption checks before its raster
-comparisons. Configured workflows and earlier local results do not qualify a
-new artifact. Report failed/skipped/unavailable cases separately, including the
+CI checks corpus integrity, tests the corruption controls, and compares raster
+outputs. Keep the results with the artifact tested. Report failed/skipped/unavailable cases separately, including the
 input-specific bounds for deliberately different native sampling policies.
 
 ## Performance interpretation
