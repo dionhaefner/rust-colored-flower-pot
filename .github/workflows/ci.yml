@@ -127,3 +127,18 @@ jobs:
         with:
           name: documentation-external-links
           path: build/ci/links
+
+  all-ok:
+    needs:
+      [scope, python-tests, native, wheels, integration, sdk, external-links]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require successful CI checks
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
+          jq -e '.scope.result == "success" and all(.[].result; . == "success" or . == "skipped")' <<< "$RESULTS" > /dev/null
