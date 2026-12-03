@@ -330,6 +330,15 @@ def main():
             )
             try:
                 page = browser.new_page(viewport={"width": 1280, "height": 900})
+                page.add_init_script("""\
+                    document.addEventListener('readystatechange', () => {
+                        if (document.readyState !== 'interactive' || !window.L) return;
+                        L.Map.addInitHook(function () {
+                            if (this.getContainer().id === 'map') window.explorerMap = this;
+                        });
+                    });
+                    """)
+                map_view = "[explorerMap.getCenter(), explorerMap.getZoom()]"
                 positron = "https://tiles.openfreemap.org/styles/positron"
                 page.route(
                     positron,
@@ -455,13 +464,21 @@ def main():
                     value = element.input_value()
                     assert value == format(float(value), ".5g"), value
                 page.get_by_role("tab", name="Layers", exact=False).click()
+                initial_center, initial_zoom = page.evaluate(map_view)
+                page.evaluate("""\
+                    explorerMap.setZoom(explorerMap.getZoom() + 1, {animate: false});
+                    explorerMap.panBy([120, 60], {animate: false});
+                    """)
+                center, zoom = page.evaluate(map_view)
+                assert center != initial_center and zoom > initial_zoom
                 held_tiles = []
                 singleband_tiles = re.compile(
                     r"/singleband/lagoon/red/\d+/\d+/\d+\.png\?"
                 )
                 page.route(singleband_tiles, lambda route: held_tiles.append(route))
                 mode = page.get_by_label("Display mode", exact=True)
-                mode.select_option("singleband")
+                page.get_by_role("button", name="lagoon / red", exact=True).click()
+                expect(mode).to_have_value("singleband")
                 raster_layers = page.locator(".leaflet-tile-pane > .leaflet-layer")
                 expect(raster_layers).to_have_count(2)
                 expect(raster_layers.first).to_have_css("opacity", "1")
@@ -471,6 +488,7 @@ def main():
                     route.continue_()
                 expect(raster_layers).to_have_count(1)
                 expect(raster_layers.first).to_have_css("opacity", "1")
+                assert page.evaluate(map_view) == [center, zoom]
 
                 zoom_requests = []
                 page.route(singleband_tiles, lambda route: zoom_requests.append(route))
@@ -494,6 +512,12 @@ def main():
                 checks.append(
                     "mode-switch-keeps-one-visible-layer-and-refresh-preserves-mode"
                 )
+                view = page.evaluate(map_view)
+                green = page.get_by_role("button", name="lagoon / green", exact=True)
+                green.click()
+                expect(green).to_have_attribute("aria-pressed", "true")
+                assert page.evaluate(map_view) == view
+                checks.append("demo-band-switches-preserve-map-center-and-zoom")
 
                 page.get_by_role("tab", name="Style").click()
                 page.locator("#colormap summary").click()
@@ -575,6 +599,7 @@ def main():
                 page.route(scene_metadata, lambda route: held_metadata.append(route))
                 page.route(scene_tiles, lambda route: held_scene_tiles.append(route))
                 scene.click()
+                prior_view = page.evaluate(map_view)
                 with page.expect_request(scene_metadata):
                     choices.get_by_role("button", name="Dolomites").click()
                 expect(raster_layers).to_have_count(0)
@@ -592,6 +617,7 @@ def main():
                 )
                 expect(page.locator("#mode")).to_have_value("singleband")
                 expect(page.locator("#scene-value")).to_have_text("Dolomites")
+                assert page.evaluate(map_view)[0] != prior_view[0]
                 expect(page.get_by_label("Observation key")).to_be_hidden()
                 expect(page.locator(".leaflet-control-attribution")).to_contain_text(
                     "Copernicus WorldDEM-30"
