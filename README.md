@@ -1,4 +1,4 @@
-<img src="https://raw.githubusercontent.com/dionhaefner/rust-colored-flower-pot/main/docs/static/rcfp-logo-256.png" alt="RCFP flower-pot logo" width="96" height="96" align="right">
+<img src="https://raw.githubusercontent.com/dionhaefner/rust-colored-flower-pot/main/docs/static/rcfp-logo-256.png" alt="RCFP flower-pot logo" width="96" align="right">
 
 # Rust-Colored Flower Pot *(RCFP)*
 
@@ -15,10 +15,10 @@ server and GDAL/PROJ.
 [Migrate from Terracotta](https://dionhaefner.github.io/rust-colored-flower-pot/how-to/upgrade-terracotta.html) |
 [Documentation](https://dionhaefner.github.io/rust-colored-flower-pot/)
 
-![RCFP explorer showing a Sentinel-2 RGB composite and the controls for selecting bands.](https://raw.githubusercontent.com/dionhaefner/rust-colored-flower-pot/main/docs/static/readme/navigation.png)
+![RCFP explorer panning and zooming across a Sentinel-2 scene over Venice, then mapping vegetation with NDVI.](https://raw.githubusercontent.com/dionhaefner/rust-colored-flower-pot/main/docs/static/readme/navigation.gif)
 
-<sub>Contains modified Copernicus Sentinel data 2021.
-[Watch the explorer in action](https://raw.githubusercontent.com/dionhaefner/rust-colored-flower-pot/main/docs/static/readme/navigation.gif) (edited playback).
+<sub>Contains modified Copernicus Sentinel data 2021. Playback timing is edited.
+[Still image](https://raw.githubusercontent.com/dionhaefner/rust-colored-flower-pot/main/docs/static/readme/navigation.png) ·
 [Reproduce the captures](https://github.com/dionhaefner/rust-colored-flower-pot/blob/main/docs/tools/readme-media.md).</sub>
 
 ## From zero to map
