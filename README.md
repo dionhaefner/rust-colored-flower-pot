@@ -15,7 +15,7 @@ server and GDAL/PROJ.
 [Migrate from Terracotta](https://dionhaefner.github.io/rust-colored-flower-pot/how-to/upgrade-terracotta.html) |
 [Documentation](https://dionhaefner.github.io/rust-colored-flower-pot/)
 
-![RCFP explorer panning and zooming across a Sentinel-2 scene over Venice, then mapping vegetation with NDVI.](https://raw.githubusercontent.com/dionhaefner/rust-colored-flower-pot/main/docs/static/readme/navigation.gif)
+![RCFP explorer panning across the Venice lagoon, zooming out two levels as new Sentinel-2 tiles load, and switching between true color and NDVI.](https://raw.githubusercontent.com/dionhaefner/rust-colored-flower-pot/main/docs/static/readme/navigation.gif)
 
 <sub>Contains modified Copernicus Sentinel data 2021. Playback timing is edited.
 [Still image](https://raw.githubusercontent.com/dionhaefner/rust-colored-flower-pot/main/docs/static/readme/navigation.png) ·

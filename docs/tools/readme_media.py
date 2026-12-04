@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 from contextlib import ExitStack
+from math import cos, pi
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -23,7 +24,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 from browser_contracts import ports, ready
 from viewer_helpers import select_layer, settled, view_link
 
-WIDTH = 960
+WIDTH = 900
 
 
 def save_gif(path, frames, durations):
@@ -62,9 +63,15 @@ def walkthrough(page, viewer, assets, work):
           ])),
         })"""
     )
-    page.goto(view_link(page, render, center=[12.365, 45.440], zoom=11.75))
+    start_view = view_link(page, render, center=[12.342, 45.443], zoom=14)
+    page.goto("about:blank")
+    page.goto(start_view)
+    expect(page.locator("#header-layer")).to_have_text("lagoon / RGB")
+    expect(page.locator("#notice")).to_be_hidden()
     settled(page)
-    page.wait_for_timeout(260)
+    basemap = page.get_by_label("Basemap")
+    if basemap.input_value() == "context":
+        basemap.select_option("land")
     page.evaluate(
         """() => {
           const cursor = document.createElement("div");
@@ -83,60 +90,125 @@ def walkthrough(page, viewer, assets, work):
     )
     frames, durations = [], []
 
-    def capture(duration=75):
+    def center(control):
+        box = control.bounding_box()
+        return (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+
+    def cover_viewport():
+        page.wait_for_function(
+            """() => {
+                const map = document.querySelector("#map").getBoundingClientRect();
+                const tiles = document.querySelectorAll("#map .leaflet-tile-loaded");
+                let covered = 0;
+                for (const tile of tiles) {
+                    if (!tile.naturalWidth || getComputedStyle(tile).opacity !== "1"
+                        || getComputedStyle(tile.closest(".leaflet-layer")).opacity !== "1") {
+                        continue;
+                    }
+                    const box = tile.getBoundingClientRect();
+                    const width = Math.min(box.right, map.right) - Math.max(box.left, map.left);
+                    const height = Math.min(box.bottom, map.bottom) - Math.max(box.top, map.top);
+                    if (width > 0 && height > 0) covered += width * height;
+                }
+                return covered >= map.width * map.height;
+            }"""
+        )
+
+    def capture(duration=60, *, show_loading=False):
+        if not show_loading:
+            cover_viewport()
         with Image.open(io.BytesIO(page.screenshot())) as image:
+            height = round(image.height * WIDTH / image.width)
             frames.append(
-                image.convert("RGB").resize((WIDTH, 552), Image.Resampling.LANCZOS)
+                image.convert("RGB").resize((WIDTH, height), Image.Resampling.LANCZOS)
             )
         durations.append(duration)
 
-    def glide(points):
-        for x, y in points:
-            page.mouse.move(x, y, steps=3)
-            capture()
+    def glide(start, end, steps, duration=60):
+        x, y = start
+        dx, dy = end[0] - x, end[1] - y
+        for step in range(1, steps + 1):
+            progress = (1 - cos(pi * step / steps)) / 2
+            page.mouse.move(x + dx * progress, y + dy * progress)
+            capture(duration)
 
-    def wheel(x, y, deltas):
-        page.mouse.move(x, y, steps=4)
-        for delta in deltas:
-            page.mouse.wheel(0, delta)
-            page.wait_for_timeout(65)
-            capture()
-        page.wait_for_timeout(330)
-        settled(page)
-        capture(330)
-
-    def drag(points):
-        page.mouse.move(*points[0])
+    def drag(start, end):
+        page.mouse.move(*start)
+        capture(140)
         page.mouse.down()
         try:
-            glide(points[1:])
+            glide(start, end, 24)
+            page.wait_for_timeout(90)
         finally:
             page.mouse.up()
-        page.wait_for_timeout(210)
-        settled(page)
-        capture(280)
+        capture(400)
 
-    capture(550)
+    def zoom_twice(direction, pointer):
+        button = page.get_by_role("button", name=f"Zoom {direction}", exact=True)
+        target = center(button)
+        glide(pointer, target, 7, 45)
+        for pause in (200, 500):
+            button.click()
+            for _ in range(8):
+                page.wait_for_timeout(20)
+                capture(60, show_loading=True)
+            capture(pause)
+        return target
+
+    start, far = (1180, 276), (378, 558)
+    page.mouse.move(*start)
+    capture(650)
     frames[-1].save(assets / "navigation.png")
-    glide([(548, 378), (594, 366), (636, 344), (662, 321), (673, 313)])
-    wheel(673, 313, (-16, -28, -31, -15))
-    drag([(737, 355), (729, 357), (709, 369), (672, 385), (645, 393), (630, 395)])
-    wheel(728, 312, (-12, -24, -15))
-    drag([(884, 399), (874, 406), (850, 427), (813, 469), (783, 487), (767, 492)])
-    wheel(754, 358, (15, 30, 23))
-    drag([(727, 420), (740, 424), (761, 428), (794, 433), (809, 437)])
+    drag(start, far)
+    # Spread the new tile arrivals across several frames of the zoom-out.
+    network = page.context.new_cdp_session(page)
+    connection = {"offline": False, "downloadThroughput": -1, "uploadThroughput": -1}
+    network.send("Network.emulateNetworkConditions", {**connection, "latency": 85})
+    try:
+        pointer = zoom_twice("out", far)
+    finally:
+        network.send("Network.emulateNetworkConditions", {**connection, "latency": 0})
+        network.detach()
 
-    page.get_by_label("Display mode").select_option("compute")
+    mode = page.get_by_label("Display mode")
+    mode_pointer = center(mode)
+    glide(pointer, mode_pointer, 8, 45)
+    mode.select_option("compute")
     page.get_by_role("button", name="Use NDVI").click()
-    capture(420)
+    capture(650)
     page.get_by_role("button", name="Apply expression").click()
+    expect(page.locator("#header-layer")).to_have_text("lagoon / Expression")
+    expect(page.locator("#notice")).to_be_hidden()
     page.get_by_role("tab", name="Style").click()
-    page.get_by_label("Color palette").select_option("viridis")
+    page.locator("#colormap summary").click()
+    capture(360)
+    palette = page.get_by_role("button", name="Viridis", exact=True)
+    pointer = center(palette)
+    with page.expect_response(
+        lambda response: (
+            "/compute/" in response.url and "colormap=viridis" in response.url
+        )
+    ):
+        palette.click()
+    expect(page.locator("#notice")).to_be_hidden()
     settled(page)
-    capture(540)
-    wheel(729, 340, (-12, -24, -16))
-    drag([(790, 336), (800, 341), (823, 356), (858, 377), (875, 380)])
-    capture(950)
+    capture(570)
+
+    layers_tab = page.get_by_role("tab", name="Layers", exact=False)
+    tab_pointer = center(layers_tab)
+    glide(pointer, tab_pointer, 6, 45)
+    layers_tab.click()
+    glide(tab_pointer, mode_pointer, 4, 45)
+    mode.select_option("rgb")
+    expect(page.locator("#header-layer")).to_have_text("lagoon / RGB")
+    expect(page.locator("#notice")).to_be_hidden()
+    capture(250)
+    pointer = zoom_twice("in", mode_pointer)
+    glide(pointer, far, 7, 45)
+    # Compensate for pixel rounding across the zoom steps.
+    drag(far, (start[0] + 3, start[1] - 3))
+    frames.append(frames[0])
+    durations.append(100)
 
     save_gif(assets / "navigation.gif", frames, durations)
     for index in range(0, len(frames), 5):
