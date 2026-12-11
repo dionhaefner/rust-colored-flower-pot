@@ -31,7 +31,7 @@ for Windows PowerShell, supported platforms, or a source build.
 ```sh
 python3.12 -m venv .venv
 . .venv/bin/activate
-python -m pip install --pre rcfp
+python -m pip install rcfp
 rcfp --version
 ```
 
