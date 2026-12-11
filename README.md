@@ -2,7 +2,7 @@
 
 # Rust-Colored Flower Pot *(RCFP)*
 
-**Interactive raster maps and web apps from any GeoTIFF catalog**
+**Fast, interactive raster maps and web apps from any GeoTIFF catalog**
 
 Serve your raster tiles from a folder of GeoTIFFs, STAC catalog, or S3 buckets, at [Rust speed](#faster-map-navigation). 
 Explore imagery in the built-in viewer. Combine bands, map vegetation with NDVI, or publish a mosaic without merging
