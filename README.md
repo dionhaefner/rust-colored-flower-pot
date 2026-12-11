@@ -2,20 +2,20 @@
 
 # Rust-Colored Flower Pot *(RCFP)*
 
-**Interactive raster maps and web apps from any GeoTIFF catalog**
+**Fast, interactive raster maps and web apps from any GeoTIFF catalog**
 
 Serve your raster tiles from a folder of GeoTIFFs, STAC catalog, or S3 buckets, at [Rust speed](#faster-map-navigation). 
 Explore imagery in the built-in viewer. Combine bands, map vegetation with NDVI, or publish a mosaic without merging
-the source files. Install it all via `pip install rcfp`.
+the source files. Install the whole shebang with `pip install rcfp`.
 
 > [!TIP]
-> RCFP started out as a rewrite of [Terracotta](https://github.com/DHI/terracotta). If you already run Terracotta, you can [reuse supported catalogs,
-raster paths, and HTTP clients](#keep-your-terracotta-workflow).
+> RCFP started out as a rewrite of [Terracotta](https://github.com/DHI/terracotta). If you already run Terracotta, you can use RCFP as a drop-in replacement – and reuse supported catalogs,
+raster paths, and HTTP clients – using the [Terracotta compatibility profile](#keep-your-terracotta-workflow).
 
 [Serve your own GeoTIFFs](https://dionhaefner.github.io/rust-colored-flower-pot/how-to/ingest.html#map-one-geotiff) |
 [Migrate from Terracotta](https://dionhaefner.github.io/rust-colored-flower-pot/how-to/upgrade-terracotta.html) |
 [Documentation](https://dionhaefner.github.io/rust-colored-flower-pot/) |
-[Try the live demo](https://dionhaefner.github.io/rust-colored-flower-pot/demo/) *(served on AWS Lambda, on the free tier!)*
+[Try the live demo](https://dionhaefner.github.io/rust-colored-flower-pot/demo/) *(served on AWS Lambda, on the free tier)*
 
 ![RCFP explorer panning across the Venice lagoon, zooming out two levels as new Sentinel-2 tiles load, and switching between true color and NDVI.](https://raw.githubusercontent.com/dionhaefner/rust-colored-flower-pot/main/docs/static/readme/navigation.gif)
 
