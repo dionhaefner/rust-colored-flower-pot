@@ -2,39 +2,40 @@
 
 # Rust-Colored Flower Pot *(RCFP)*
 
-**Serve interactive maps from any GeoTIFF catalog.**
+**Interactive raster maps and web apps from any GeoTIFF catalog**
 
-Explore imagery in the built-in viewer or serve the same tiles to your own web
-app. Combine bands, map vegetation with NDVI, or publish a mosaic without merging
-the source files. If you already run Terracotta, you can reuse supported catalogs,
-raster paths, and HTTP clients. Matching Python wheels bundle the Rust tile
-server and GDAL/PROJ.
+Serve your raster tiles from a folder of GeoTIFFs, STAC catalog, or S3 buckets, at [Rust speed](#faster-map-navigation). 
+Explore imagery in the built-in viewer. Combine bands, map vegetation with NDVI, or publish a mosaic without merging
+the source files. Install it all via `pip install rcfp`.
 
-[Try the live demo](https://dionhaefner.github.io/rust-colored-flower-pot/demo/) |
-[Serve your own GeoTIFF](https://dionhaefner.github.io/rust-colored-flower-pot/how-to/ingest.html#map-one-geotiff) |
+> [!TIP]
+> RCFP started out as a rewrite of [Terracotta](https://github.com/DHI/terracotta). If you already run Terracotta, you can [reuse supported catalogs,
+raster paths, and HTTP clients](#keep-your-terracotta-workflow).
+
+[Serve your own GeoTIFFs](https://dionhaefner.github.io/rust-colored-flower-pot/how-to/ingest.html#map-one-geotiff) |
 [Migrate from Terracotta](https://dionhaefner.github.io/rust-colored-flower-pot/how-to/upgrade-terracotta.html) |
-[Documentation](https://dionhaefner.github.io/rust-colored-flower-pot/)
+[Documentation](https://dionhaefner.github.io/rust-colored-flower-pot/) |
+[Try the live demo](https://dionhaefner.github.io/rust-colored-flower-pot/demo/) *(served on AWS Lambda, on the free tier!)*
 
 ![RCFP explorer panning across the Venice lagoon, zooming out two levels as new Sentinel-2 tiles load, and switching between true color and NDVI.](https://raw.githubusercontent.com/dionhaefner/rust-colored-flower-pot/main/docs/static/readme/navigation.gif)
 
-<sub>Contains modified Copernicus Sentinel data 2021. Playback timing is edited.
-[Still image](https://raw.githubusercontent.com/dionhaefner/rust-colored-flower-pot/main/docs/static/readme/navigation.png) ·
+<sub>Contains modified Copernicus Sentinel data 2021.
 [Reproduce the captures](https://github.com/dionhaefner/rust-colored-flower-pot/blob/main/docs/tools/readme-media.md).</sub>
 
 ## From zero to map
 
-Install the preview from PyPI using CPython 3.12–3.14. The example uses Python 3.12.
+They easiest way to install RCFP is [from PyPI](https://pypi.org/project/rcfp/) using Python 3.12+.
 Use the [installation guide](https://dionhaefner.github.io/rust-colored-flower-pot/how-to/install.html)
 for Windows PowerShell, supported platforms, or a source build.
 
 ```sh
 python3.12 -m venv .venv
 . .venv/bin/activate
-python -m pip install --pre --only-binary=rcfp rcfp
+python -m pip install --pre rcfp
 rcfp --version
 ```
 
-Create a ready-to-serve map from the bundled real imagery:
+Create a ready-to-serve map from the bundled imagery:
 
 ```sh
 rcfp demo -o demo-data
@@ -44,40 +45,22 @@ rcfp serve -d demo-data/map.sqlite
 In a second terminal, with the same environment active:
 
 ```sh
+# Explore in the hosted web view
+rcfp connect localhost:5000
+
+# Or: explore using a local copy of the web view (works offline)
 rcfp connect localhost:5000 --local
 ```
 
-Choose a layer, RGB bands, or an expression in **Layers**. Use **Style** to adjust
-contrast and color. The bundled explorer opens in your browser and works offline.
-If the server prints a different port, use it when connecting.
-The server also exposes [`/keys`](http://127.0.0.1:5000/keys),
-[`/datasets`](http://127.0.0.1:5000/datasets), and
-[`/apidoc`](http://127.0.0.1:5000/apidoc).
 [First-map tutorial](https://dionhaefner.github.io/rust-colored-flower-pot/tutorials/first-map.html) |
 [Inspect your own imagery](https://dionhaefner.github.io/rust-colored-flower-pot/how-to/diagnostics.html)
-
-### Live demo infrastructure
-
-GitHub Pages hosts the [live demo](https://dionhaefner.github.io/rust-colored-flower-pot/demo/).
-The browser sends tile requests directly to an on-demand AWS Lambda Function URL in
-Stockholm (`eu-north-1`). The tile function runs an x86_64 Amazon Linux 2023
-container with 2 GiB of memory and one raster worker per execution environment.
-The deployment reserves eight concurrent invocations by default. A prebuilt
-SQLite catalog ships in the image, and the function reads Cloud Optimized
-GeoTIFF ranges from private S3. Tile serving uses no provisioned concurrency,
-API Gateway, or dedicated tile CDN.
-[Deployment settings and costs](https://dionhaefner.github.io/rust-colored-flower-pot/how-to/demo.html#costs-and-operation) |
-[Live tile API](https://atyp7fgt6ar4i4eddkp2jndixi0abpia.lambda-url.eu-north-1.on.aws/apidoc).
-
-The [connection guide](https://dionhaefner.github.io/rust-colored-flower-pot/how-to/demo.html#connect-to-a-tile-server) covers other
-RCFP and Terracotta servers.
 
 ## Keep your Terracotta workflow
 
 RCFP's **`terracotta` profile** is compatible with the latest Terracotta release,
 [0.10.1](https://pypi.org/project/terracotta/0.10.1/), for supported public
 HTTP, Python, WSGI, and CLI workflows. Supported current catalogs and raster files
-need no conversion or reingestion.
+need no conversion or re-ingestion.
 
 Try it against a catalog copy on a separate port:
 
@@ -92,11 +75,7 @@ rcfp --compat-profile terracotta serve -d catalog-copy.sqlite --port 5001
 | Documented Python drivers, settings, masked arrays, and futures | Replace `terracotta` import/submodule prefixes with `rcfp`  |
 | Supported CLI commands and flags, applicable `TC_*` settings    | Use the `rcfp` command and select the compatibility profile |
 
-Select the profile **before Python imports** with
-`RCFP_COMPAT_PROFILE=terracotta`. No `terracotta` import or executable alias
-is installed. Private Flask/Click hooks, SQLAlchemy connections, and internal
-Rasterio helpers are outside the compatibility contract. Older catalog schemas
-need an explicit upgrade.
+Select the profile **before Python imports** with `RCFP_COMPAT_PROFILE=terracotta`.
 
 [Migration and rollback](https://dionhaefner.github.io/rust-colored-flower-pot/how-to/upgrade-terracotta.html) |
 [Compatibility trial](https://dionhaefner.github.io/rust-colored-flower-pot/compatibility.html) |
@@ -136,9 +115,8 @@ store.define(
 
 Run `rcfp serve -d vegetation.sqlite`. The derived layer appears in `/datasets`
 and renders through `/singleband/lagoon/ndvi/preview.png` and the usual XYZ routes.
-Native keyed catalogs currently write to local SQLite. The
-[native migration guide](https://dionhaefner.github.io/rust-colored-flower-pot/native-migration.html) explains API and rendering
-differences from the compatibility profile.
+The [native migration guide](https://dionhaefner.github.io/rust-colored-flower-pot/native-migration.html) 
+explains API and rendering differences from the compatibility profile.
 
 ## Faster map navigation
 
@@ -155,10 +133,10 @@ TiTiler configurations.
 
 These measurements cover local files and a controlled remote range origin, with
 finished-image caching and prefetch disabled. Ratios describe the measured native
-build and workloads; browser paint and actual S3 are outside this comparison.
+build and workloads; browser paint and actual S3 are not measured in this comparison.
 [Absolute timings, fidelity, conditions, and reproduction](https://dionhaefner.github.io/rust-colored-flower-pot/explanation/performance.html#terracotta-and-titiler-navigation-comparison).
 
-A separate Lambda/private-S3 comparison used a real Leaflet map. First views were
+On a real end-to-end deployment (using a separate Lambda/private-S3 stack and a real Leaflet map), first views were
 about **1.9× faster**, pans **1.17–1.43× faster**, and zooms **1.39–2.12× faster**
 than Terracotta for the tested full-scene Sentinel-2 workload.
 [Deployed comparison and limits](https://dionhaefner.github.io/rust-colored-flower-pot/explanation/performance.html#deployed-lambda-comparison).
@@ -176,5 +154,5 @@ than Terracotta for the tested full-scene Sentinel-2 workload.
 RCFP is [MIT licensed](https://github.com/dionhaefner/rust-colored-flower-pot/blob/main/LICENSE) and builds on
 [Terracotta](https://github.com/DHI/terracotta)'s raster-serving workflow.
 See [third-party notices](https://github.com/dionhaefner/rust-colored-flower-pot/blob/main/THIRD_PARTY_NOTICES.md) for bundled software and data.
-Contributor constraints and verification practices are in the
+Contributor guidelines and verification practices are in the
 [maintenance guide](https://dionhaefner.github.io/rust-colored-flower-pot/maintaining.html).
